@@ -264,3 +264,28 @@ def test_the_pde_check_sees_what_the_symbols_do_not(octic):
     bent = copy.deepcopy(Y)
     bent.numerators[(1, 1, 1)] = A._padd(bent.numerators[(1, 1, 1)], {(1, 1): 1})
     assert A._pde_check(bent, ops) is False
+
+
+def test_four_and_five_parameters():
+    """(P^1)^4[2,2,2,2] and Hulek-Verrill (P^1)^5[(1,..,1),(1,..,1)] (a complete intersection
+    solved from a scrambled basis): kappa_abc = 2 for distinct a, b, c, the period map
+    transversal, and integral GV invariants with the fibre counts n_{e_a} = 3! 2^3 = 48 (three
+    equations of tridegree (2,2,2) on (P^1)^3) and 4! = 24 (four multilinear equations on
+    (P^1)^4); change_basis(I, "input") returns to the scrambled basis and back."""
+    import itertools
+    from toricpf.linalg import inv_q
+    ex = EXAMPLES["P1FOUR"]
+    kap4 = {t: 2 for t in itertools.combinations(range(4), 3)}
+    n = A.gv_invariants(charges=ex["charges"], kappa=kap4, degree=3)
+    assert n[(1, 0, 0, 0)] == n[(0, 0, 0, 1)] == 48 and n[(1, 1, 0, 0)] == 160 and n[(1, 1, 1, 0)] == 2432
+    assert all(isinstance(v, int) for v in n.values())
+    hv = EXAMPLES["HULEK_VERRILL"]
+    I = toricpf.solve(charges=hv["scrambled_charges"], mori_rays=hv["mori_rays"],
+                      negative=hv["negative"], verbose=False)
+    kap5 = {t: 2 for t in itertools.combinations(range(5), 3)}
+    assert A.transversality_defect(I, kappa=kap5, degree=3) == {}
+    n = A.gv_invariants(I, kappa=kap5, degree=2)
+    assert set(n.values()) == {24} and len(n) == 15
+    B = A.change_basis(I, "input")
+    Ninv = [[int(x) for x in r] for r in inv_q(B.N)]
+    assert all(I.contains(g.change_chart(Ninv).strip_content()) for g in B.operators)
