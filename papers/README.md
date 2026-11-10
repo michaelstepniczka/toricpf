@@ -1,16 +1,18 @@
 # papers
 
 - `pf-ideals/pf_note.tex`: the mathematics, with proofs, the worked h11 = 4 examples, the
-  conjectures and what is open; since version 3.8 also what Griffiths transversality says about
-  the operators a search has not found (the tail).
+  conjectures and what is open, including what Griffiths transversality says about an operator
+  from its top parts (the conditions at three orders, the completion of a symbol, the top parts
+  of order three). The methods built on it for the classes the ladder leaves open (the tail)
+  are in the development package's own note since the split of 10 Nov 2026.
 - `multimodular/pf_multimodular_note.tex`: the multimodular backend: algorithms, proofs, and
   what is probabilistic.
 - `pf-algorithm/pf_algorithm.tex`: the algorithm explained in layers for a newcomer, from the
   fundamental period to the proven ideal, and the methods from the naive null space to the
   current one, with what each refinement gains. Start here.
 - `pf-ideals/pf_development_note.tex`: how the code developed, stage by stage (Stages 1-13, to
-  the release of 5 Nov 2026; Stage 14, the tail, revisions 3.11), what mattered, the pitfalls,
-  the literature, and the to-do list.
+  the release of 5 Nov 2026, and the split), what mattered, the pitfalls, the literature, and the
+  to-do list.
   Until the release it existed twice (here and in `docs/development/`); this is the merged copy.
 
 `pf_note.tex` inputs `pf-ideals/results_table.tex` when it exists: the results of the scans,

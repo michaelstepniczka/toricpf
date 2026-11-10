@@ -39,7 +39,7 @@
 
 \title{A multimodular null space for the Picard--Fuchs search:\\ series rows modulo $p$, rational reconstruction, and series-free rows\\ from the annihilation certificate}
 \author{Working notes (companion to the main note \NN)}
-\date{October 2026 (\texttt{toricpf.multimodular} 2026.10.21.6-mm6, for \texttt{toricpf.ideal} 2026.10.21.6); Section~\ref{sec:since}, what the backend gained in revisions 3.8 to 3.10 of \texttt{toricpf}, added for the release of 5 November 2026; Section~\ref{sec:tail}, the tail's linear algebra, revisions 3.11 (6 November); a Normaliz crash, 8 November}
+\date{October 2026 (\texttt{toricpf.multimodular} 2026.10.21.6-mm6, for \texttt{toricpf.ideal} 2026.10.21.6); Section~\ref{sec:since}, what the backend gained in revisions 3.8 to 3.10 of \texttt{toricpf}, added for the release of 5 November 2026; the tail's linear algebra of revisions 3.11 moved to the development package's note at the split of 10 November; a Normaliz crash, 8 November}
 
 \begin{document}
 \maketitle
@@ -634,26 +634,7 @@ The sections above describe mm6. Six changes since then are defaults of \texttt{
 \item \emph{Confirmation by a product} (r3.9c; the default since r3.10c). Algorithm~\ref{alg:recon} confirms a candidate $X$ modulo a further prime $q$ by $S_qX\equiv0\pmod q$, one product, instead of comparing $X$ with the kept rows' kernel modulo $q$ in canonical form. It is equally strong: the kept rows are independent modulo $p_1$, hence over $\Q$, so $\ker_\Q S$ has dimension $n-\operatorname{rank}S$ exactly, and a wrong $X$ passes only if $q$ divides every entry of $S_qX$. Reconstruction $80.8\to42.0$\,s and $64.8\to30.8$\,s on two $h^{1,1}=5$ classes with two primes; \texttt{confirm="canonical"} keeps the old step.
 \item \emph{Incremental elimination across rungs} (r3.10a; cheaper in r3.10b; the default since r3.10f, after three $200$-class checks). Each identity-row null space continues the last one of its order: the tracker's blocks are replayed on the new columns (python-flint cannot slice or stack an \texttt{nmod\_mat}), points whose constant coordinate falls below the new $a^{\max}$ move to the region with it fixed and are checked exactly, rows are rescaled by the two normalisations and checked at two witnesses, newly gauged columns get unit rows. A fresh start is taken for a smaller box, a gauged column back, another first prime, a large step or a state over the memory bound. $-30\%$ and $-26\%$ on the two longest ladders of its benchmark.
 \end{enumerate}
-The Graver basis can come from 4ti2 (r3.9f, r3.10k) and the look-ahead of \texttt{toricpf.transversality} eliminates modulo $p$ with numpy, by panels or by FLINT (r3.10m); both are behind flags and outside this note.
-
-\section{The tail's linear algebra: one small prime, in floating point (revisions 3.11)}\label{sec:tail}
-The tail methods of \NN{} (the section \emph{The missing operators}; \texttt{pf\_algorithm.tex}, Levels~13--20) decide where to search, not what is proved: an operator they point to is found by the exact search of the sections above and certified. Their linear algebra is therefore done modulo one prime, $p=2^{21}-9$, at random points, in \texttt{toricpf.transversality}, with errors that can only make a search longer:
-\begin{itemize}[nosep]
-\item the Yukawa line $[K]$ at a point, the kernel of the (T1) conditions of the found operators, and (T2) on that kernel where it is not a line;
-\item a gate: the space $V(M)$ of symbols on a monomial set $M$ that satisfy (T1) at every point, as the kernel of (T1) rows at random points, and whether it holds a symbol outside the span of the found ones, tested at a fresh point;
-\item the degree bounds, the plane staircases and the triples: the same kernels on curves and coordinate subspaces.
-\end{itemize}
-Fewer or special points impose fewer conditions, so a computed $V(M)$ contains the true one, and a gate can pass wrongly (the exact search then finds nothing) but fails wrongly only if its test point lies on a hypersurface, with probability at most its degree over $p$ (Lemma~\ref{lem:semi}; \cite{schwartz,zippel}).
-
-\paragraph{Exact arithmetic in floating point.} Residues are kept as floating-point integers of absolute value below $p<2^{21}$, so a product is below $2^{42}$ and a sum of at most $2048$ products below $2^{53}$: every partial sum is an exactly representable integer, and matrix products go to BLAS in \texttt{float64} with no rounding at all. A sum is reduced by $x-\operatorname{rint}(x/p)\,p$: the quotient is computed with an error far below $1/2$, so the result is an exact integer congruent to $x$, in $[-(p+1)/2,(p+1)/2]$ unless $x/p$ is within $2^{-22}$ of a half-integer, where either choice is still below $p$ in absolute value. Residues below $2^{24}$ are exact in \texttt{float32}, which halves the memory of stored rows and kernel blocks (r3.11.24, r3.11.31); products and sums stay in \texttt{float64}. Integer types would not help: \texttt{int32} takes the same four bytes as \texttt{float32}, and numpy multiplies integer matrices without BLAS, $43$ times slower than \texttt{float64} at $n=1024$ ($4.1$ against $0.095$\,s). The modular arithmetic that a proof uses (FLINT's \texttt{nmod\_mat} at $61$-bit primes, Section~\ref{sec:modp}) is unchanged.
-
-\paragraph{The gates' elimination.}
-\begin{itemize}[nosep]
-\item \emph{Batches and a stopping rule} (r3.11.19). $[K]$ is computed at many points at once: random combinations of the rows give square systems, solved by diagonal blocks, and each answer is checked against all the rows; a point the batch cannot decide is done alone. A gate adds points in batches until, with more rows than unknowns, two batches in a row add no rank. At $h=7$ a point costs $2$--$4$\,ms where (T1) fixes the line and $8$--$11$\,ms where (T2) does.
-\item \emph{Right-looking elimination} (r3.11.21, \texttt{backend="lu"}). All but the last two batches are eliminated at once: a panel's pivots from a sample of the rows below that are nonzero on it, a second pass for what the sample missed, and updates of the rows below only, about $n^3/3$ multiply-adds against about $n^3$ for the incremental echelon form; the kernel by back substitution, and the last batches shrink it as before. The points, the row space and the kernel basis are the same, bit for bit. On $192$ and $432$ monomials ($h=7$) the elimination took $6.8$ and $54.4$\,s instead of $14.8$ and $117.7$.
-\item \emph{(T1) at the nodes of a grid} (r3.11.27, \texttt{"grid"}; \texttt{"grid-flint"}, r3.11.30, hands the same rows to FLINT). A polynomial on a box $\prod_i[0,d_i]$ is fixed by its values on a grid of $\prod_i(d_i+1)$ random nodes, and (T1) at a node puts the value in $\ker A(g)$, of dimension $\binom{h+1}2-h$. So the unknowns are coordinates in these kernels ($21$ against $28$ a monomial at $h=7$), the other points give rows through tensor Lagrange weights, and the coefficients come back by inverse Vandermonde matrices, one axis at a time: about $(3/4)^3$ of the elimination and $(3/4)^2$ of the memory.
-\item \emph{(T1) on the slices of the grid} (r3.11.31, \texttt{"slices"}). The kernels are built a dimension at a time, each slice's from the Lagrange combinations of the kernels of the slices one dimension lower inside it (\NN, Lemma \emph{slices}). Each level is exact for the projection of the boxes that hold a new direction, so a slice whose kernel holds none stops the gate. On a $1296$-monomial box at $h=7$ the kernel has $13.5,10.3,7.9,7.0,5.5,4.0$ dimensions a node on the slices of dimension $1$ to $6$, so the last elimination has $5180$ unknowns instead of $27216$: $71$\,s and $2.15$\,GB against $593$\,s and $2.96$\,GB of rows with the grid. Failing gates usually stop on a slice in a second or two.
-\end{itemize}
+The Graver basis can come from 4ti2 (r3.9f, r3.10k), behind a flag and outside this note. The tail's linear algebra (one small prime, in floating point) is in the development package's note since the split of 10 November 2026.
 
 \section{Status}\label{sec:status}
 \begin{center}
@@ -679,9 +660,6 @@ gauge table mod $p$: never loses an annihilator; exact pivots at a good prime & 
 a dropped new operator is in the span of products & probabilistic, two primes & Algorithm~\ref{alg:gauge}\\
 rows of a smaller box reused in a larger one & \textbf{false} in general (removed) & Section~\ref{sec:mm4}\\
 Normaliz's module generators meet every coset with lattice points; any base point gives the same verdict & proved (given Normaliz) & Section~\ref{sec:mm4}\\
-\texttt{float64} arithmetic modulo $p<2^{21}$, sums of at most $2048$ products, is exact; \texttt{float32} storage of residues is exact & proved & Section~\ref{sec:tail}\\
-a gate's $V(M)$ from random points contains the true one; its test errs only on a hypersurface & proved; one-sided & Section~\ref{sec:tail}\\
-\texttt{lu}, \texttt{grid}, \texttt{slices} give the kernel of the same conditions & proved & Section~\ref{sec:tail}, \NN{} (Lemma \emph{slices})\\
 \bottomrule
 \end{tabular}
 \end{center}
