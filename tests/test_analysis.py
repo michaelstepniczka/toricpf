@@ -222,3 +222,30 @@ def test_three_parameters_p1_p1_p2():
     assert K[(0, 0, 0)].substitute_monomials(swap) == K[(1, 1, 1)]
     assert K[(0, 2, 2)].substitute_monomials(swap) == K[(1, 2, 2)]
     assert {k: K[k](0, 0, 0) for k in K} == {k: kap.get(k, 0) for k in K}
+
+
+def test_gv_invariants_against_the_literature(octic):
+    """Genus-0 Gopakumar-Vafa invariants from the mirror map and the flat Yukawa couplings: the
+    quintic (CDGP), P^5[3,3] (Libgober-Teitelbaum) and the octic (CDFKM, HKTY table)."""
+    assert A.gv_invariants(charges=[[-5, 1, 1, 1, 1, 1]], kappa={(0, 0, 0): 5}, degree=4) == {
+        (1,): 2875, (2,): 609250, (3,): 317206375, (4,): 242467530000}
+    ex = EXAMPLES["P5_33"]
+    assert A.gv_invariants(charges=ex["charges"], negative=(0, 1), kappa={(0, 0, 0): 9}, degree=3) == {
+        (1,): 1053, (2,): 52812, (3,): 6424326}
+    n = A.gv_invariants(octic, degree=4)                     # kappa from the solve
+    assert n == {(0, 1): 4, (1, 0): 640, (1, 1): 640, (2, 0): 10032, (2, 1): 72224, (2, 2): 10032,
+                 (3, 0): 288384, (3, 1): 7539200, (4, 0): 10979984}
+    rep = A.report(octic)
+    assert "1 - 4*z1" in rep and "n[1, 0] = 640" in rep
+
+
+def test_gv_from_an_operator_alone():
+    """The operator lists' route: the Frobenius solutions of the operator for the mirror map and
+    its own Yukawa coupling -- the same numbers as the GLSM route, and X(2,2,2,2) in P^7."""
+    assert A.gv_from_operator(QUINTIC_OP, 5, degree=4) == A.gv_invariants(
+        charges=[[-5, 1, 1, 1, 1, 1]], kappa={(0, 0, 0): 5}, degree=4)
+    assert A.gv_from_operator(QUINTIC_OP, degree=2) == {(1,): 575, (2,): 121850}   # n_d / kappa
+    assert A.gv_from_operator("theta^4 - 16*z*(2*theta + 1)^4", 16, degree=3) == {
+        (1,): 512, (2,): 9728, (3,): 416256}
+    with pytest.raises(ValueError):                          # not a MUM point at z = 0
+        A.gv_from_operator("(theta^2 - 1)*theta^2 - z*(theta + 1)^4")

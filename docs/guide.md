@@ -252,4 +252,17 @@ result with h = 1, or a string written as the operator lists write them
 the local exponents at 0, at the roots of each factor of the leading coefficient (computed in
 Q[x]/(f), so irrational singular points such as the roots of z² − 34z + 1 are handled; a
 factor that turns out reducible is split), and at ∞, with a type read off the exponents (MUM,
-conifold, K-point, apparent?). `report(I)` prints all of the above for one result.
+conifold, K-point, apparent?).
+
+**Instanton numbers.** `gv_invariants(I, kappa=..., degree=d)` gives the genus-0
+Gopakumar–Vafa invariants n_d for the curve classes d = Σ d_a C^(a) (the rows of the chart):
+the mirror map from the same ring (the J_a-coefficient of z^J Ψ is ϖ₀ log z_a + Ψ_{1,a}, so
+t_a = log z_a + Ψ_{1,a}/ϖ₀ and q_a = e^{t_a}), the Yukawa couplings in the flat coordinates
+in the gauge ϖ₀ = 1, and the multiple-cover formula C_abc = κ_abc + Σ_d n_d d_a d_b d_c
+q^d/(1 − q^d), modulo primes until the reconstruction repeats. They reproduce the published
+tables (quintic, P⁵[3,3], the octic), which checks the normalization and the sign
+conventions of the Yukawa couplings end to end; a non-integral value would point at a wrong κ
+or chart. `gv_from_operator(L, kappa, degree=d)` does the same for a one-parameter operator of
+order 4 alone (a string as the operator lists write it, no GLSM data): the Frobenius solutions
+of the operator for the mirror map and its own Yukawa coupling; with κ = 1 it gives n_d/κ.
+`report(I)` prints all of the above for one result.

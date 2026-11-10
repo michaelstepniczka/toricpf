@@ -10,6 +10,7 @@ locus, and for one parameter the Riemann symbol of the operator.
     Y = analysis.yukawa_couplings(I, kappa=kappa)           # K_ijk = P_ijk / Q_ijk, K(0) = kappa
     D = analysis.discriminant_locus(I)                      # the components of the GKZ discriminant
     print(analysis.riemann_symbol(I))                       # h = 1: the Riemann symbol of L
+    analysis.gv_invariants(I, kappa=kappa, degree=4)        # genus-0 instanton numbers n_d
 
 Conventions.  The coordinates are those of a charge matrix Q (origin column first): z^l =
 (-1)^{l_0} a^l for a relation l, as in HKTY, so that the fundamental period is sum c(n) z^n with
@@ -42,6 +43,12 @@ How they are computed.
     gives the singular points directly (and shows apparent singularities, which are not in it).
   * Riemann symbol (h = 1): the local exponents at 0, at the roots of each factor of A_4 (in
     Q[x]/(f), splitting f where an inverse fails) and at infinity.
+  * Gopakumar-Vafa invariants (genus 0): the mirror map from the same ring (t_a = log z_a +
+    Psi_1,a / varpi_0), the Yukawa couplings in flat coordinates, and the multiple-cover
+    formula, modulo primes.  They reproduce the published numbers (quintic, octic), which
+    checks the normalization and the sign conventions of everything above end to end.  For a
+    one-parameter operator alone (no GLSM data, as the operator lists give it): the Frobenius
+    solutions of the operator for the mirror map and the operator's own Yukawa coupling.
 """
 from __future__ import annotations
 
@@ -1717,6 +1724,246 @@ def yukawa_couplings(obj=None, *, charges=None, kappa=None, negative=None, compo
     return Y
 
 
+# ======================================================================================
+# the mirror map and the genus-0 Gopakumar-Vafa invariants
+# ======================================================================================
+
+def _s_mul(f, g, D, p) -> dict:
+    """f g mod p, truncated at total degree D (series as {exponent: residue})."""
+    out = {}
+    for e, a in f.items():
+        de = sum(e)
+        for n, b in g.items():
+            if de + sum(n) > D:
+                continue
+            m = tuple(x + y for x, y in zip(e, n))
+            out[m] = (out.get(m, 0) + a * b) % p
+    return {m: v for m, v in out.items() if v}
+
+
+def _s_inv(f, D, p, h) -> dict:
+    """1 / f mod p to total degree D (f(0) invertible)."""
+    z0 = (0,) * h
+    inv0 = pow(f[z0], -1, p)
+    out = {z0: inv0}
+    for N in exponents_upto(h, D):
+        if not any(N):
+            continue
+        s = 0
+        for e, a in f.items():
+            if any(e):
+                m = tuple(x - y for x, y in zip(N, e))
+                if min(m) >= 0 and m in out:
+                    s += a * out[m]
+        if s % p:
+            out[N] = (-s * inv0) % p
+    return out
+
+
+def _s_exp(f, D, p, h) -> dict:
+    """exp(f) mod p to total degree D (f(0) = 0, D < p)."""
+    z0 = (0,) * h
+    out, term = {z0: 1}, {z0: 1}
+    for k in range(1, D + 1):
+        inv = pow(k, -1, p)
+        term = {m: v * inv % p for m, v in _s_mul(term, f, D, p).items()}
+        if not term:
+            break
+        for m, v in term.items():
+            out[m] = (out.get(m, 0) + v) % p
+    return {m: v for m, v in out.items() if v}
+
+
+def _s_compose(f, zq, D, p, h) -> dict:
+    """f(z(q)) mod p to total degree D, z_a(q) = zq[a] with zq[a](0) = 0."""
+    z0 = (0,) * h
+    top = max((max(e) for e in f), default=0)
+    pw = [[{z0: 1}] for _ in range(h)]
+    for a in range(h):
+        for _ in range(top):
+            pw[a].append(_s_mul(pw[a][-1], zq[a], D, p))
+    out = {}
+    for e, c in f.items():
+        t = {z0: c}
+        for a in range(h):
+            if e[a]:
+                t = _s_mul(t, pw[a][e[a]], D, p)
+        for m, v in t.items():
+            out[m] = (out.get(m, 0) + v) % p
+    return {m: v for m, v in out.items() if v}
+
+
+def _flat_yukawa_mod(Q, kappa, negative, D, p) -> dict:
+    """{a: C_aaa(q) mod p} to total degree D: the Yukawa couplings in the flat coordinates
+    t_a = log q_a of the mirror map, in the gauge varpi_0 = 1."""
+    h = len(Q)
+    coef, _ = _frobenius_coefficients(Q, kappa, negative, D, p)
+    w0 = {n: u[0] for n, u in coef.items() if u[0]}
+    inv_w0 = _s_inv(w0, D, p, h)
+    # z^J Psi: the coefficient of J_a is varpi_0 log z_a + Psi_1,a, so t_a = log z_a + g_a(z)
+    g = [_s_mul({n: u[1 + a] for n, u in coef.items() if u[1 + a]}, inv_w0, D, p) for a in range(h)]
+    E = _units(h)
+    zq = [{E[a]: 1} for a in range(h)]
+    for _ in range(D + 1):                       # z_a = q_a exp(-g_a(z(q))): a degree a step
+        zq = [_s_mul({E[a]: 1}, _s_exp({m: (-v) % p for m, v in _s_compose(g[a], zq, D, p, h).items()},
+                                       D, p, h), D, p) for a in range(h)]
+    G = [_s_compose(g[a], zq, D, p, h) for a in range(h)]
+    M = [[None] * h for _ in range(h)]           # M_ia = d log z_i / d t_a = delta_ia - theta_a G_i
+    for i in range(h):
+        for a in range(h):
+            t = {m: (-v * m[a]) % p for m, v in G[i].items() if m[a]}
+            if i == a:
+                t[(0,) * h] = (t.get((0,) * h, 0) + 1) % p
+            M[i][a] = {m: v for m, v in t.items() if v}
+    S = _pairings_mod(Q, kappa, negative, D, p, _triples(h))
+    Kq = {w: _s_compose(S[w], zq, D, p, h) for w in S}
+    w0q = _s_compose(w0, zq, D, p, h)
+    pref = _s_inv(_s_mul(w0q, w0q, D, p), D, p, h)
+    C = {}
+    for a in range(h):
+        acc = {}
+        for i, j, k in itertools.product(range(h), repeat=3):
+            t = _s_mul(_s_mul(_s_mul(M[i][a], M[j][a], D, p), M[k][a], D, p),
+                       Kq[tuple(sorted((i, j, k)))], D, p)
+            for m, v in t.items():
+                acc[m] = (acc.get(m, 0) + v) % p
+        C[a] = _s_mul({m: v for m, v in acc.items() if v}, pref, D, p)
+    return C
+
+
+def gv_invariants(obj=None, *, charges=None, kappa=None, negative=None, degree: int = 4,
+                  max_primes: int = 64) -> dict:
+    """The genus-0 Gopakumar-Vafa invariants n_d of the mirror, for curve classes d = sum d_a
+    C^(a) (C^(a) the rows of the chart, dual to the J_a) with 0 < |d| <= degree, from the Yukawa
+    couplings in flat coordinates: the mirror map t_a = log z_a + Psi_1,a / varpi_0 (the J_a
+    coefficient of z^J Psi), q_a = e^{t_a}, C_aaa(q) = varpi_0^-2 sum K_ijk M_ia M_ja M_ka with
+    M_ia = d log z_i / d t_a, and C_abc = kappa_abc + sum_d n_d d_a d_b d_c q^d / (1 - q^d).
+    Exact: modulo primes until the reconstruction repeats.  {d: n_d} with zeros omitted (ints;
+    a Fraction would mean that kappa or the chart is wrong)."""
+    Q, kappa, negative, _ = _chart_data(obj, charges, kappa, negative)
+    if kappa is None:
+        raise ValueError("the instanton numbers need kappa: pass kappa=")
+    h = len(Q)
+    results, prev, rec = {}, None, None
+    for p in _primes(max_primes):
+        C = _flat_yukawa_mod(Q, kappa, negative, degree, p)
+        results[p] = {(a, m): v for a, d in C.items() for m, v in d.items()}
+        rec = _crt_rationals(results, lambda d: d.keys())
+        if rec is not None and rec == prev:
+            break
+        prev = rec
+    else:
+        raise RuntimeError(f"the flat Yukawa couplings did not reconstruct with {max_primes} primes")
+    n = {}
+    for d in sorted(exponents_upto(h, degree), key=sum):
+        if not any(d):
+            continue
+        a = next(i for i in range(h) if d[i])
+        c = rec.get((a, d), Fraction(0))
+        g = 0
+        for x in d:
+            g = gcd(g, x)
+        for k in range(2, g + 1):                # multiple covers: d = k d'
+            if g % k == 0:
+                dk = tuple(x // k for x in d)
+                c -= n.get(dk, 0) * Fraction(d[a] // k) ** 3
+        v = c / Fraction(d[a]) ** 3
+        n[d] = int(v) if v.denominator == 1 else v
+    return {d: v for d, v in n.items() if v}
+
+
+def gv_from_operator(L, kappa=1, degree: int = 6) -> dict:
+    """Genus-0 instanton numbers of a one-parameter operator of order 4 with a point of maximal
+    unipotent monodromy at z = 0 (P_0(theta) = c theta^4), as the operator lists give them: the
+    Frobenius solutions y_0 = sum a_n(0) z^n and y_1 = y_0 log z + sum a_n'(0) z^n from the
+    recursion P_0(n + rho) a_n(rho) = -sum_k P_k(n - k + rho) a_{n-k}(rho) (to first order in
+    rho), the mirror map q = z exp(sum a_n'(0) z^n / y_0), the Yukawa coupling K(z) of
+    yukawa_from_operator (K(0) = kappa), and C(q) = K / y_0^2 (d log z / d log q)^3 =
+    kappa + sum_d n_d d^3 q^d / (1 - q^d).  {d: n_d}, exact (Fractions where they are not
+    integers -- with kappa = 1 the numbers are n_d / kappa)."""
+    L = _one_parameter_operator(L).strip_content()
+    P = {}                                       # z-degree -> theta-polynomial (coefficient list)
+    for (a, b), c in L.terms.items():
+        Pa = P.setdefault(a[0], [])
+        while len(Pa) <= b[0]:
+            Pa.append(Fraction(0))
+        Pa[b[0]] += Fraction(int(c))
+    P0 = _ut(P.get(0, []))
+    if len(P0) != 5 or any(P0[:4]):
+        raise ValueError("z = 0 is not a point of maximal unipotent monodromy: P_0(theta) must be "
+                         "c theta^4")
+    top = max(P)
+    D = int(degree)
+
+    def at(poly, x):                             # poly(x + rho) mod rho^2: (value, derivative)
+        v = d = Fraction(0)
+        for i, c in enumerate(poly):
+            if c:
+                v += c * Fraction(x) ** i
+                if i:
+                    d += c * i * Fraction(x) ** (i - 1)
+        return v, d
+    a = [(Fraction(1), Fraction(0))]             # a_n(rho) = a_n(0) + rho a_n'(0)
+    for n in range(1, D + 1):
+        s0 = s1 = Fraction(0)
+        for k in range(1, min(n, top) + 1):
+            if k not in P:
+                continue
+            v, d = at(P[k], n - k)
+            b0, b1 = a[n - k]
+            s0 += v * b0
+            s1 += v * b1 + d * b0
+        v, d = at(P0, n)                         # P_0(n + rho) = v + d rho, v != 0 for n >= 1
+        a0 = -s0 / v
+        a.append((a0, (-s1 - d * a0) / v))
+    y0 = {(n,): a[n][0] for n in range(D + 1) if a[n][0]}
+    g = _pmul({(n,): a[n][1] for n in range(D + 1) if a[n][1]}, RationalFunction(
+        {(0,): 1}, y0, 1).series(D), D)          # t = log z + g(z)
+    # z(q) = q exp(-g(z(q))): fixed point, one degree a step
+    zq = {(1,): Fraction(1)}
+    for _ in range(D + 1):
+        gq = _q_compose(g, zq, D)
+        zq = _pmul({(1,): Fraction(1)}, _q_exp({m: -v for m, v in gq.items()}, D), D)
+    G = _q_compose(g, zq, D)
+    M = _padd({(0,): Fraction(1)}, {m: -v * m[0] for m, v in G.items()})     # d log z / d log q
+    Y = yukawa_from_operator(L, kappa)
+    K = Y[0, 0, 0].series(D)
+    Kq, y0q = _q_compose(K, zq, D), _q_compose(y0, zq, D)
+    C = _pmul(_pmul(Kq, _pmul(M, _pmul(M, M, D), D), D),
+              RationalFunction({(0,): 1}, _pmul(y0q, y0q, D), 1).series(D), D)
+    n = {}
+    for d in range(1, D + 1):
+        c = C.get((d,), Fraction(0))
+        for k in range(2, d + 1):
+            if d % k == 0:
+                c -= n.get(d // k, 0) * Fraction(d // k) ** 3
+        v = c / Fraction(d) ** 3
+        n[d] = int(v) if v.denominator == 1 else v
+    return {(d,): v for d, v in n.items() if v}
+
+
+def _q_compose(f, zq, D) -> dict:
+    """f(z(q)) over Q to degree D, one variable."""
+    out, pw = {}, {(0,): Fraction(1)}
+    for e in range(0, max((m[0] for m in f), default=0) + 1):
+        if e:
+            pw = _pmul(pw, zq, D)
+        c = f.get((e,))
+        if c:
+            out = _padd(out, pw, c)
+    return {m: v for m, v in out.items() if sum(m) <= D}
+
+
+def _q_exp(f, D) -> dict:
+    out, term = {(0,): Fraction(1)}, {(0,): Fraction(1)}
+    for k in range(1, D + 1):
+        term = {m: v / k for m, v in _pmul(term, f, D).items()}
+        if not term:
+            break
+        out = _padd(out, term)
+    return out
+
+
 def report(obj, *, kappa=None, yukawa: bool = True, max_unknowns: int = 1500) -> str:
     """Everything above for a solve() result, as text: the discriminant components, the Riemann
     symbol (h = 1), and the Yukawa couplings (when kappa is known, or h = 1); a part that cannot
@@ -1738,7 +1985,20 @@ def report(obj, *, kappa=None, yukawa: bool = True, max_unknowns: int = 1500) ->
             out.append(str(yukawa_couplings(obj, kappa=kappa, max_unknowns=max_unknowns)))
         except Exception as exc:  # noqa: BLE001
             out.append(f"Yukawa couplings: not computed ({exc})")
+        kap = kappa if kappa is not None else obj.setup.get("kappa")
+        if kap is None and obj.h == 1:
+            kap = 1                              # the operator's numbers, n_d / kappa
+        if kap is not None:
+            try:
+                n = gv_invariants(obj, kappa=kap, degree=3)
+                out.append(("genus-0 GV invariants divided by kappa" if kappa is None and
+                            obj.setup.get("kappa") is None else "genus-0 GV invariants")
+                           + " (|d| <= 3): "
+                           + ", ".join(f"n{list(d)} = {v}" for d, v in sorted(n.items(), key=lambda t: (sum(t[0]), t[0]))))
+            except Exception as exc:  # noqa: BLE001
+                out.append(f"GV invariants: not computed ({exc})")
     return "\n".join(out)
 
 
-__all__ += ["configuration_faces", "parse_one_parameter", "poly_str", "upoly_str", "report"]
+__all__ += ["configuration_faces", "parse_one_parameter", "poly_str", "upoly_str", "report",
+            "gv_invariants", "gv_from_operator"]

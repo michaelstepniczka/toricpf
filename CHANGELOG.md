@@ -28,7 +28,13 @@ What it contains:
 - Behind flags: the cost-ordered ladder, the Graver basis from 4ti2, the chart hop, the Macaulay
   step, and a hand-over hook that can stop the ladder before a large search
   (`solve(handover=)`, `generate_pf.py --handover MODULE:FUNCTION`).
-- After the proof (`toricpf.analysis`): the operators, kappa and the Yukawa couplings in another basis of the charge lattice, CYTools' included (`change_basis`); the Yukawa couplings as rational functions (`yukawa_couplings`, from the Frobenius series and the discriminant components; for one parameter exactly from the operator); the components of the GKZ discriminant (`discriminant_locus`); the Riemann symbol of a one-parameter operator (`riemann_symbol`).
+- After the proof (`toricpf.analysis`): the operators, kappa and the Yukawa couplings in another
+  basis of the charge lattice, CYTools' included (`change_basis`); the Yukawa couplings as
+  rational functions (`yukawa_couplings`, from the Frobenius series and the discriminant
+  components; for one parameter exactly from the operator); the components of the GKZ
+  discriminant (`discriminant_locus`); the Riemann symbol of a one-parameter operator
+  (`riemann_symbol`); the genus-0 Gopakumar-Vafa invariants (`gv_invariants`; from a
+  one-parameter operator alone, `gv_from_operator`), which reproduce the published tables.
 - The scans: `scripts/generate_pf.sh` and the steps it runs, partial records and progress logs,
   the ledger tools (merge, verify, audit, compare) and the reports.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with

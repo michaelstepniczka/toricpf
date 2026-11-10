@@ -85,10 +85,13 @@ B = analysis.change_basis(I, cy)                # the operators and κ in CYTool
 Y = analysis.yukawa_couplings(I, kappa=kappa)   # K_ijk(z) = P_ijk / Q_ijk, K(0) = κ
 D = analysis.discriminant_locus(I)              # the components of the GKZ discriminant
 print(analysis.riemann_symbol(I))               # one parameter: the local exponents
+analysis.gv_invariants(I, kappa=kappa)          # genus-0 Gopakumar–Vafa invariants
 ```
 
 The Yukawa couplings agree with the published ones for the quintic, P⁵[3,3] and the octic
-X₈(1,1,2,2,2); the discriminant components with the octic's Δ and 1 − 4y.
+X₈(1,1,2,2,2), the discriminant components with the octic's Δ and 1 − 4y, and the
+Gopakumar–Vafa invariants computed from them with the published tables (2875, 609250, …;
+the octic's 640, 4, 10032, 72224, …).
 
 ## Results
 
