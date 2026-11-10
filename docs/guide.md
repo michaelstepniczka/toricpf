@@ -199,3 +199,57 @@ phases with the same 2-faces (DKMMR §4.4) — and fall back to the phase's
 `solve` prints which one it used (`Mori cone: ...`), and `I.setup["mori_cone"]` keeps it.
 With `charges=` and `mori_rays=` the rays are used as given.
 
+
+## After the proof
+
+`toricpf.analysis` takes a `solve()` result `I` (its MUM chart `I.setup["charges"]`, its proven
+basis, and `I.setup["kappa"]` when CYTools gave it or `solve(kappa=...)` was passed).
+Conventions: z^l = (−1)^{l₀} a^l for a relation l, as in HKTY, so that ϖ₀ = Σ c(n) zⁿ with
+c(n) > 0; θ_a = z_a ∂/∂z_a; the Yukawa couplings are K_ijk = ⟨Π, θ_iθ_jθ_kΠ⟩ in the
+logarithmic derivatives, normalized by K(0) = κ (in ordinary derivatives, K_ijk / z_iz_jz_k).
+
+**Another basis.** `change_basis(I, target)` with `target` a charge matrix (any basis of the
+same relation lattice: Q_ours = N Q_target, N unimodular, so z_ours,a = Π_b z_target,b^{N_ab}
+and θ_ours,a = Σ_b (N⁻¹)_{ba} θ_target,b), a CYTools `CalabiYau` (its `glsm_charge_matrix`,
+whose coordinates are dual to its divisor basis), or `"input"` (the chart the solve was
+given). It returns the basis operators there (stripped of the monomial content the change
+creates, normalized), κ transported as a 3-tensor, and for a CYTools target CYTools' own κ
+in that chart (`B.kappa_agrees()` compares the two — a check of both). `B.transform_yukawa(Y)`
+moves Yukawa couplings the same way. `columns=` matches a target that lists the points in
+another order. A target chart need not be a MUM chart; the operators are the same D-module.
+
+**Yukawa couplings.** `yukawa_couplings(I, kappa=...)` returns K_ijk = P_ijk / Q_ijk with
+Q_ijk a product of discriminant components. It uses the Frobenius method in the ring
+A = Q[J]/Ann(κ): Ψ(z) = Σ_{n≥0} c(n+J)/c(J) zⁿ (terms outside the support cone are
+nilpotent, not zero), the period vector z^J Ψ(z), and the pairing (u, v) = ∫ u* v with u* =
+(−1)^k on degree 2k, which is flat and makes the period map transversal:
+K_ijk = (Ψ, D_iD_jD_kΨ), D_a = J_a + θ_a. `transversality_defect(I, kappa=...)` computes
+(Ψ, D^αΨ) for |α| ≤ 2 — empty when κ and the chart are consistent; a wrong κ shows up there.
+The series is computed modulo primes; each coupling's denominator is the least product of
+components (pole orders ≤ `max_pole`) that makes Q·K terminate, the numerators are lifted to
+Q and checked modulo a fresh prime, and the order-2 and order-3 operators' symbols are checked
+to annihilate the cubic exactly (`Y.checks["symbols"]`). The rational functions so found agree
+with the Frobenius series through `Y.verified_to`; that, and the symbol identities, is what is
+checked — not a proof of the closed form for h ≥ 2. For one parameter the coupling comes
+exactly from the operator: θK = −(A₃/2A₄)K, solved through the local exponents
+(K = κ Π_f (f/f(0))^{(Σρ_f − 6)/2}) and checked by substitution (`Y.checks["ode"]`).
+`yukawa_series(I, kappa=..., degree=d)` gives the exact series alone.
+
+**Discriminant.** `discriminant_locus(I)` lists the components of the principal
+A-determinant of the GKZ system — the singular locus of the Picard–Fuchs system away from the
+coordinate hyperplanes is contained in it: for each face of the point configuration whose
+points satisfy relations (the faces are recovered from the Gale dual of Q, so no coordinates
+are needed), the face's discriminant from the Horn–Kapranov parametrization
+z_a = s_a Π_j (l_j·λ)^{l_j^{(a)}}, implicitized by interpolation modulo primes, degree by
+degree up to `max_unknowns` monomials (1500 by default: a minute or so with FLINT), lifted to Z
+and checked on fresh points. Pyramids contribute their base's component once; a dual-defective
+face contributes none. At h¹¹ ≥ 4 the principal component can exceed the default bound; the
+face components come out regardless.
+
+**Riemann symbol.** `riemann_symbol(L)` for a one-parameter operator — a `PFOperator`, a solve
+result with h = 1, or a string written as the operator lists write them
+(`"theta^4 - 5*z*(5*theta+1)*(5*theta+2)*(5*theta+3)*(5*theta+4)"`, θ or D for theta) — gives
+the local exponents at 0, at the roots of each factor of the leading coefficient (computed in
+Q[x]/(f), so irrational singular points such as the roots of z² − 34z + 1 are handled; a
+factor that turns out reducible is split), and at ∞, with a type read off the exponents (MUM,
+conifold, K-point, apparent?). `report(I)` prints all of the above for one result.

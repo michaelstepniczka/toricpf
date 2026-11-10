@@ -75,6 +75,21 @@ holonomic-rank route with an order still short: a complete generating set, some 
 low-order generators are not exhibited. `solve()` runs until the basis is filled
 (`goal="basis"`); `goal="proof"` stops at the first proof.
 
+## After the proof
+
+`toricpf.analysis` works on a `solve()` result (docs/guide.md, "After the proof"):
+
+```python
+from toricpf import analysis
+B = analysis.change_basis(I, cy)                # the operators and κ in CYTools' basis (or any charge matrix)
+Y = analysis.yukawa_couplings(I, kappa=kappa)   # K_ijk(z) = P_ijk / Q_ijk, K(0) = κ
+D = analysis.discriminant_locus(I)              # the components of the GKZ discriminant
+print(analysis.riemann_symbol(I))               # one parameter: the local exponents
+```
+
+The Yukawa couplings agree with the published ones for the quintic, P⁵[3,3] and the octic
+X₈(1,1,2,2,2); the discriminant components with the octic's Δ and 1 − 4y.
+
 ## Results
 
 One `solve()` per GLSM class of favorable polytopes from the Kreuzer–Skarke lists in `data/`
