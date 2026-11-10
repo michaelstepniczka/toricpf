@@ -228,9 +228,17 @@ K_ijk = (Ψ, D_iD_jD_kΨ), D_a = J_a + θ_a. `transversality_defect(I, kappa=...
 The series is computed modulo primes; each coupling's denominator is the least product of
 components (pole orders ≤ `max_pole`) that makes Q·K terminate, the numerators are lifted to
 Q and checked modulo a fresh prime, and the order-2 and order-3 operators' symbols are checked
-to annihilate the cubic exactly (`Y.checks["symbols"]`). The rational functions so found agree
-with the Frobenius series through `Y.verified_to`; that, and the symbol identities, is what is
-checked — not a proof of the closed form for h ≥ 2. For one parameter the coupling comes
+to annihilate the cubic exactly (`Y.checks["symbols"]`). Then the closed forms are tested
+against the operators themselves (`Y.checks["pde"]`): differentiating ⟨Π, θ³Π⟩ = K and
+⟨θ_aΠ, θ²Π⟩ = −K gives θ_aK_bcd + θ_bK_acd + θ_cK_abd + θ_dK_abc = 2⟨Π, θ_aθ_bθ_cθ_dΠ⟩, and
+modulo I_≤4 (the θ-multiples of the generators) every cubic is r_b θ^m and every quartic
+q θ^m plus terms that pair to zero with Π, so K_b = r_b K_m and Σ_cyc θK = 2qK_m. These are
+evaluated at three random points modulo a 61-bit prime (a false identity passes with
+probability about its degree over p), together with the rank of the derivative terms: rank h
+means the system fixes K up to a constant, which the series fix. A common factor (1 + x)·K
+passes the symbol identities and fails here. The status: the closed form is established up to
+that identity test — the standard of the multimodular reconstructions — and agrees with the
+series through `Y.verified_to`. For one parameter the coupling comes
 exactly from the operator: θK = −(A₃/2A₄)K, solved through the local exponents
 (K = κ Π_f (f/f(0))^{(Σρ_f − 6)/2}) and checked by substitution (`Y.checks["ode"]`).
 `yukawa_series(I, kappa=..., degree=d)` gives the exact series alone.

@@ -31,7 +31,8 @@ What it contains:
 - After the proof (`toricpf.analysis`): the operators, kappa and the Yukawa couplings in another
   basis of the charge lattice, CYTools' included (`change_basis`); the Yukawa couplings as
   rational functions (`yukawa_couplings`, from the Frobenius series and the discriminant
-  components; for one parameter exactly from the operator); the components of the GKZ
+  components, checked against the first-order system the ideal implies; for one parameter
+  exactly from the operator); the components of the GKZ
   discriminant (`discriminant_locus`); the Riemann symbol of a one-parameter operator
   (`riemann_symbol`); the genus-0 Gopakumar-Vafa invariants (`gv_invariants`; from a
   one-parameter operator alone, `gv_from_operator`), which reproduce the published tables.

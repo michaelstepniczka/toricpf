@@ -32,7 +32,10 @@ How they are computed.
     make the products terminate), and checked: the series agree to the degree computed (a few
     degrees beyond the reconstruction, modulo a fresh prime), and the symbols of the order-2 and
     order-3 operators annihilate the cubic exactly (sum_b c_b(z) K_{t+b} = 0 for each order-2
-    operator sum_b c_b theta^b + ..., sum_b c_b(z) K_b = 0 for order 3); for h = 1 the coupling
+    operator sum_b c_b theta^b + ..., sum_b c_b(z) K_b = 0 for order 3), and the closed forms
+    satisfy the first-order system the ideal implies (theta_a K_bcd + ... + theta_d K_abc =
+    2 <Pi, theta_a theta_b theta_c theta_d Pi>, from normal forms modulo I) at random points
+    modulo a prime -- which with the series' constant term determines K; for h = 1 the coupling
     comes exactly from the operator, theta K = -(A_3 / 2 A_4) K, checked by substitution.
   * Discriminant: the principal A-determinant of the GKZ system -- one component for each face
     of the point configuration whose points satisfy a relation (the faces from the Gale dual of
@@ -1402,9 +1405,11 @@ class Yukawa:
     .exponents {(i,j,k): exponent tuple} (the pole order along each component; negative: a zero,
     as at an apparent singularity), .numerators, .denominator (the least common one),
     .verified_to (the series of P/Q agree with the Frobenius series through this total degree,
-    or None for the exact one-parameter route), .checks {name: bool} (exact identities:
-    'ode' -- theta K = -(A_3/2A_4) K for one parameter; 'symbols' -- every order-2 and order-3
-    operator's symbol annihilates the cubic, sum_b c_b(z) K_{t+b} = 0), .method."""
+    or None for the exact one-parameter route), .checks {name: bool or None} ('ode' -- theta K =
+    -(A_3/2A_4) K exactly, one parameter; 'symbols' -- every order-2 and order-3 operator's
+    symbol annihilates the cubic exactly, sum_b c_b(z) K_{t+b} = 0; 'pde' -- the first-order
+    system the ideal implies, at random points modulo a prime, see _pde_check; None: not run),
+    .method."""
 
     def __init__(self, charges, kappa, components, exponents, numerators, *, verified_to=None,
                  checks=None, method="", h=None):
@@ -1608,6 +1613,100 @@ def _symbol_check(Y, ops) -> bool | None:
     return True
 
 
+def _pde_check(Y, ops, trials: int = 3, seed: int = 1) -> bool | None:
+    """The closed forms against the first-order system the ideal implies, at random points z0
+    modulo a 61-bit prime.  With the normal forms modulo I_<=4 (the span of theta^c g over the
+    generators g of order <= 4 -- all of I_<=4 by Theorem 'cz'): every cubic theta^b is
+    r_b theta^m + (terms that pair to zero with Pi), so K_b = r_b K_m for the one standard cubic
+    theta^m; and differentiating <Pi, theta^3 Pi> = K and <theta_a Pi, theta^2 Pi> = -K gives
+    theta_a K_bcd + theta_b K_acd + theta_c K_abd + theta_d K_abc = 2 <Pi, theta_a theta_b theta_c
+    theta_d Pi> = 2 q_abcd K_m, q the theta^m-coefficient of the quartic's normal form.  When the
+    derivatives theta_x K_m in these equations have rank h (checked at z0), the system fixes K up
+    to a constant, which the series fix.  True if every identity holds at every point; None when
+    there is nothing to check (h = 1, no operator of order 2 or 3, or the points were special)."""
+    h = Y.h
+    gens = [g for g in ops if g.order in (2, 3, 4)]       # order 4: a GKZ seed the basis needs
+    if h < 2 or not any(g.order in (2, 3) for g in gens):
+        return None
+    mons = sorted(exponents_upto(h, 4), key=lambda e: (-sum(e), tuple(-x for x in e)))
+    col = {m: i for i, m in enumerate(mons)}
+    prods = [g.theta_power_mul(c) for g in gens for c in exponents_upto(h, 4 - g.order)]
+    Qd, nums = Y.common()
+    p = _primes(2)[1]
+    rng = random.Random(seed)
+    cubics = list(itertools.combinations_with_replacement(range(h), 3))
+
+    def mono(idx):
+        e = [0] * h
+        for i in idx:
+            e[i] += 1
+        return tuple(e)
+
+    def ev(P, z0):
+        s = 0
+        for e, c in P.items():
+            c = _q(c)
+            t = c.numerator * pow(c.denominator, -1, p) % p
+            for x, k in zip(z0, e):
+                if k:
+                    t = t * pow(x, k, p) % p
+            s += t
+        return s % p
+
+    def ev_theta(P, x, z0):
+        return ev({e: c * e[x] for e, c in P.items() if e[x]}, z0)
+    done = 0
+    for _ in range(4 * trials):
+        if done == trials:
+            break
+        z0 = [rng.randrange(2, p) for _ in range(h)]
+        q0 = ev(Qd, z0)
+        if not q0:
+            continue
+        rows = []
+        for op in prods:
+            row = [0] * len(mons)
+            for (a, b), c in op.terms.items():
+                v = int(c) % p
+                for x, k in zip(z0, a):
+                    if k:
+                        v = v * pow(x, k, p) % p
+                row[col[b]] = (row[col[b]] + v) % p
+            rows.append(row)
+        piv, R = _la.rref_mod_p(rows, len(mons), p)
+        free = [j for j in range(len(mons)) if j not in set(piv)]
+        if sorted(sum(mons[j]) for j in free) != [0] + [1] * h + [2] * h + [3]:
+            continue                             # a special point (or kappa degenerate)
+        ms = next(j for j in free if sum(mons[j]) == 3)
+        nf = {mons[ms]: 1}
+        for c, row in zip(piv, R):
+            nf[mons[c]] = (-row[ms]) % p
+        iq = pow(q0, -1, p)
+        Kv = {b: ev(nums[b], z0) * iq % p for b in cubics}
+        dQ = [ev_theta(Qd, x, z0) for x in range(h)]
+        dK = {(x, b): (ev_theta(nums[b], x, z0) * q0 - ev(nums[b], z0) * dQ[x]) * iq * iq % p
+              for x in range(h) for b in cubics}
+        Km = Kv[tuple(i for i in range(h) for _ in range(mons[ms][i]))]
+        for b in cubics:                         # K_b = r_b K_m
+            if (Kv[b] - nf[mono(b)] * Km) % p:
+                return False
+        rank_rows = []
+        for quad in itertools.combinations_with_replacement(range(h), 4):
+            lhs = 0
+            v = [0] * h
+            for i in range(4):
+                rest = tuple(sorted(quad[:i] + quad[i + 1:]))
+                lhs += dK[(quad[i], rest)]
+                v[quad[i]] += nf[mono(rest)]
+            if (lhs - 2 * nf[mono(quad)] * Km) % p:
+                return False
+            rank_rows.append([x % p for x in v])
+        if _la.rank_mod_p(rank_rows, h, p) < h:
+            return None                          # the system does not fix K: nothing proven
+        done += 1
+    return True if done == trials else None
+
+
 def yukawa_couplings(obj=None, *, charges=None, kappa=None, negative=None, components=None,
                      extra_degree: int = 2, margin: int = 3, max_pole: int = 2,
                      max_degree: int = 40, operator: bool = True, max_unknowns: int = 1500) -> Yukawa:
@@ -1721,6 +1820,7 @@ def yukawa_couplings(obj=None, *, charges=None, kappa=None, negative=None, compo
                method="Frobenius series, denominators from the discriminant", h=h)
     if ops:
         Y.checks["symbols"] = _symbol_check(Y, ops)
+        Y.checks["pde"] = _pde_check(Y, ops)
     return Y
 
 

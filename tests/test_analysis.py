@@ -97,7 +97,7 @@ def test_octic_yukawa(octic):
     # the rest from the order-2 operator's symbol (1 - 4y) K_xyy + 4y K_xxy - y K_xxx = 0, ...
     assert Y[0, 1, 1] == RF({(1, 1): 4096, (0, 1): -8}, A._pmul(OCTIC_DELTA, D1))
     assert Y.exponents[(1, 1, 1)] == (1, 2)                  # a double pole along 1 - 4y
-    assert Y.checks["symbols"] is True
+    assert Y.checks["symbols"] is True and Y.checks["pde"] is True
     assert Y.verified_to >= 9
     assert all(Y[k](0, 0) == OCTIC_KAPPA[k] for k in OCTIC_KAPPA)
 
@@ -215,7 +215,7 @@ def test_three_parameters_p1_p1_p2():
     D = A.discriminant_locus(I)
     assert [c["kind"] for c in D.components] == ["principal"] and D.components[0]["degree"] == 6
     Y = A.yukawa_couplings(I, components=D.polynomials)
-    assert Y.checks["symbols"] is True and Y.verified_to >= 12
+    assert Y.checks == {"symbols": True, "pde": True} and Y.verified_to >= 12
     assert all(e == (1,) for e in Y.exponents.values())
     swap = [[0, 1, 0], [1, 0, 0], [0, 0, 1]]
     K = Y.couplings
@@ -249,3 +249,18 @@ def test_gv_from_an_operator_alone():
         (1,): 512, (2,): 9728, (3,): 416256}
     with pytest.raises(ValueError):                          # not a MUM point at z = 0
         A.gv_from_operator("(theta^2 - 1)*theta^2 - z*(theta + 1)^4")
+
+
+def test_the_pde_check_sees_what_the_symbols_do_not(octic):
+    """A common factor (1 + x) K satisfies every symbol identity; the first-order system the
+    ideal implies (sum_cyc theta K = 2 <Pi, theta^4 Pi>) rejects it, and a changed entry too."""
+    import copy
+    ops = octic.setup["cz"]["basis"]
+    Y = A.yukawa_couplings(octic)
+    scaled = copy.deepcopy(Y)
+    for k in scaled.numerators:
+        scaled.numerators[k] = A._pmul(scaled.numerators[k], {(0, 0): 1, (1, 0): 1})
+    assert A._symbol_check(scaled, ops) is True and A._pde_check(scaled, ops) is False
+    bent = copy.deepcopy(Y)
+    bent.numerators[(1, 1, 1)] = A._padd(bent.numerators[(1, 1, 1)], {(1, 1): 1})
+    assert A._pde_check(bent, ops) is False
