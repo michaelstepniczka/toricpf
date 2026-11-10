@@ -1,0 +1,66 @@
+"""audit_proofs.py -- every proven record under a folder, checked for the faults that could have
+made a proof of a false operator (r3.11.76; the reviews of 10 Nov, M1 and M2).
+
+    python audit_proofs.py ../../toricpf                  (every *.jsonl below it)
+    python audit_proofs.py ../../toricpf/outputs/h11_6
+
+A record that says "proven" is flagged (_common.proof_problems, with the soft check) when it
+- became proven from its checkpoint after an error (M1: generate_pf.py before r3.11.76);
+- has a rank bound below 2h+2, an order above the target of Theorem 'cz', or a target that is
+  not the theorem's (M2: solve() stops on these since r3.11.76);
+- lists uncertified operators, or a rank certificate other than 2h+2 on its filled filtration
+  (the last usually a bad point: rerun).
+Every proven line of every *.jsonl is checked -- the ledgers, their shards, run_tail.py's
+out-dirs and their copies of the inputs alike -- not only the current record of each class, so a
+flag can fall on a record a later one superseded.  M3 (a Normaliz coset list missing a coset)
+leaves no trace in a record; scripts/verify_records.py is for that.  First used on 10 Nov: the
+Mac's 1053 ledger files, 27946 records, 25538 proven, none flagged.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import proof_problems  # noqa: E402
+
+
+def audit(root, verbose=True) -> dict:
+    root = Path(root)
+    files = sorted(root.rglob("*.jsonl")) if root.is_dir() else [root]
+    n_rec = n_proven = 0
+    flagged = []
+    for f in files:
+        with open(f, errors="replace") as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(r, dict) or "glsm_id" not in r:
+                    continue
+                n_rec += 1
+                if r.get("status") != "proven":
+                    continue
+                n_proven += 1
+                p = proof_problems(r, soft=True)
+                if p:
+                    flagged.append((str(f), r["glsm_id"], r.get("h11"), p))
+    if verbose:
+        print(f"{len(files)} files, {n_rec} records, {n_proven} proven records checked")
+        for f, g, h, p in flagged:
+            print(f"FLAG {g} (h11 = {h}) in {f}: " + "; ".join(p))
+        print(f"{len(flagged)} proven records flagged")
+    return {"files": len(files), "records": n_rec, "proven": n_proven, "flagged": flagged}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("root", nargs="?", default=".", help="a folder (every *.jsonl below it) or a "
+                    "ledger file")
+    a = ap.parse_args()
+    return 1 if audit(a.root)["flagged"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

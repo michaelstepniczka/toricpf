@@ -1,0 +1,724 @@
+"""The reporting scripts (scripts/): pure record handling, no solve.  compare_ledgers (what is
+the answer and what is presentation), scan_report (the code-version table, the capped lists, the
+setup split of a mixed ledger), _common.code_version, lattice_support's labels, and the helpers
+that bench_ladder and solve_one print with."""
+import io
+import json
+import sys
+from contextlib import redirect_stdout
+from fractions import Fraction
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import _common  # noqa: E402
+import compare_ledgers  # noqa: E402
+import scan_report  # noqa: E402
+
+OLD_ENV = {"git": "370bcd7"}
+NEW_ENV = {"git": "7099a17", "git_dirty": False, "src_sha": "abc123def456"}
+CHART = [[-5, 1, 1, 1, 1, 1]]
+
+
+def _rec(gid, *, status="proven", env=OLD_ENV, seconds=10.0, ts=1.0, **kw):
+    r = {"glsm_id": gid, "status": status, "seconds": seconds, "environment": dict(env),
+         "finished_ts": ts, "finished": "2026-10-31T12:00:00-0400", "charges": CHART,
+         "route": "filtration", "filled": True, "dims": {"2": [1, 1]}, "c3": 0, "orders": [2],
+         "z_degrees": [1], "n_terms": [4], "fingerprint": "f00d"}
+    if status != "proven":
+        for k in ("route", "filled", "dims", "c3", "orders", "z_degrees", "n_terms", "fingerprint"):
+            r.pop(k)
+    r.update(kw)
+    return r
+
+
+def test_code_version():
+    assert _common.code_version(_rec("a")) == "370bcd7 (no source hash: before r3.7)"
+    assert _common.code_version(_rec("a", env=NEW_ENV)) == "7099a17 src abc123def456"
+    dirty = dict(NEW_ENV, git_dirty=True)
+    assert _common.code_version(_rec("a", env=dirty)) == "7099a17+dirty src abc123def456"
+    assert _common.code_version({}) == "? (no source hash: before r3.7)"
+
+
+def test_derived_environment(monkeypatch):
+    """targeted_solve.py records the code that ran, not the input record's (it copied it until
+    4 Nov), and keeps the input record's commit as known_ops_from."""
+    monkeypatch.setattr(_common, "environment", lambda mods=None: dict(NEW_ENV, host="here"))
+    env = _common.derived_environment(None, "targeted_solve.py", _rec("a"))
+    assert env == dict(NEW_ENV, host="here", script="targeted_solve.py", known_ops_from="370bcd7")
+    assert _common.derived_environment(None, "x.py", {})["known_ops_from"] is None
+    assert _common.code_version({"environment": env}) == "7099a17 src abc123def456"
+
+
+def test_compare_z_degrees_are_presentation():
+    a, b = _rec("a"), _rec("a", z_degrees=[3])
+    d = compare_ledgers.compare(a, b)
+    assert d["answer"] == [] and "z_degrees" in d["presentation"]
+
+
+def test_compare_fingerprint_needs_the_same_chart():
+    a, b = _rec("a"), _rec("a", fingerprint="beef")
+    assert compare_ledgers.compare(a, b)["answer"] == ["fingerprint"]
+    c = _rec("a", fingerprint="beef", charges=[[-5, 1, 1, 1, 1, 1], [0, 1, -1, 0, 0, 0]])
+    d = compare_ledgers.compare(a, c)
+    assert d["answer"] == [] and "chart" in d["presentation"]
+    e = _rec("a", fingerprint=None)
+    assert compare_ledgers.compare(a, e)["answer"] == []
+
+
+def test_compare_fingerprint_after_a_chart_hop():
+    """A record that hopped (--chart-hop, r3.10j) is in another chart, but carries its basis's
+    fingerprint moved back into the chart it started in: that one is compared with a record
+    written there, both ways round; a hop from yet another chart compares nothing."""
+    other = [[-5, 1, 1, 1, 1, 1], [0, 1, -1, 0, 0, 0]]
+    a = _rec("a")
+
+    def hopped(fp, first=CHART):
+        return _rec("a", fingerprint="beef", charges=other,
+                    chart_choice={"method": "hop", "first_charges": first,
+                                  "fingerprint_first_chart": fp})
+    for b in (hopped("f00d"), hopped("dead"), hopped("dead", first=other[:1] + [[1, 0]])):
+        same = (b["chart_choice"]["fingerprint_first_chart"] == "f00d"
+                or b["chart_choice"]["first_charges"] != CHART)
+        for x, y in ((a, b), (b, a)):
+            d = compare_ledgers.compare(x, y)
+            assert d["answer"] == ([] if same else ["fingerprint"]) and "chart" in d["presentation"]
+
+
+def test_scripts_import_their_own_checkout():
+    pf, pfp, mm = _common.import_pf()
+    src = (_common.REPO / "src").resolve()
+    for m in (pf, pfp):
+        assert Path(m.__file__).resolve().is_relative_to(src), m.__file__
+
+
+def test_every_script_puts_its_checkout_first():
+    """Every script that imports toricpf puts its own checkout's src first on sys.path --
+    itself, through _common.import_pf, or through a sibling script it imports at module level
+    that does -- so that a worktree's script runs the worktree's code, not the installed package
+    of the main checkout.  compare_mathematica.py (and two scripts of the development
+    package) did not before release patch 4 (the sandbox's PYTHONPATH hid it)."""
+    import re
+    files = {p.stem: p.read_text() for p in SCRIPTS.glob("*.py")}
+    imports = re.compile(r"^(?:from|import)\s+([A-Za-z_]\w*)", re.M)      # module level only
+
+    def sets_path(name, seen):
+        text = files[name]
+        if '/ "src"' in text or "import_pf" in text:
+            return True
+        return any(m in files and m not in seen and sets_path(m, seen | {m}) for m in imports.findall(text))
+
+    users = sorted(n for n, t in files.items() if re.search(r"^\s*(?:from|import)\s+toricpf\b", t, re.M))
+    assert {"compare_mathematica", "export_kappa"} <= set(users)
+    assert [n for n in users if not sets_path(n, {n})] == []
+
+
+def test_compare_by_chart_split(tmp_path):
+    other = [[-5, 1, 1, 1, 1, 1], [0, 1, -1, 0, 0, 0]]
+    A = {f"{i:012x}": _rec(f"{i:012x}", seconds=10.0, ladder=[{"rung": "Mori", "seconds": 6.0}])
+         for i in range(6)}
+    B = {f"{i:012x}": _rec(f"{i:012x}", seconds=12.0, ladder=[{"rung": "Mori", "seconds": 7.0}],
+                           **({"charges": other} if i >= 3 else {})) for i in range(6)}
+    B[f"{5:012x}"]["charges"] = None                          # a record without its chart
+    A[f"{9:012x}"], B[f"{9:012x}"] = _rec(f"{9:012x}", status="timeout"), _rec(f"{9:012x}")
+    rows = compare_ledgers.by_chart(A, B, sorted(A))
+    assert rows == [("same chart", 3, 30.0, 36.0, 18.0, 21.0),
+                    ("chart differs", 2, 20.0, 24.0, 12.0, 14.0),
+                    ("chart not recorded", 1, 10.0, 12.0, 6.0, 7.0)]
+    oa, ob = _ledger(tmp_path / "a", list(A.values())), _ledger(tmp_path / "b", list(B.values()))
+    buf = io.StringIO()
+    argv, sys.argv = sys.argv, ["compare_ledgers.py", "1", "--out", str(oa), str(ob)]
+    try:
+        with redirect_stdout(buf):
+            compare_ledgers.main()
+    finally:
+        sys.argv = argv
+    text = buf.getvalue()
+    assert "7 classes of h11 = 1 in both a/outputs and b/outputs" in text          # same folder names
+    assert "1 DIFFERENT ANSWER" in text                                              # the timeout pair
+    assert "A = a/outputs, B = b/outputs" in text
+    assert "chart differs: 2 classes, A 20 s, B 24 s (B/A 1.20); ladder A 12 s, B 14 s (B/A 1.17)" in text
+    assert "chart not recorded: 1 class, A 10 s" in text
+    assert compare_ledgers.folder_labels([oa, oa]) == ["A", "B"]
+    assert compare_ledgers.folder_labels(["x/out1", "y/out2"]) == ["out1", "out2"]
+    a1 = {g: r for g, r in A.items() if g < f"{3:012x}"}
+    assert compare_ledgers.by_chart(a1, B, sorted(a1)) == [("same chart", 3, 30.0, 36.0, 18.0, 21.0)]
+
+
+def _ledger(tmp_path, recs):
+    d = tmp_path / "outputs" / "h11_1"
+    d.mkdir(parents=True)
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    return tmp_path / "outputs"
+
+
+def _mixed():
+    recs = [_rec(f"{i:012x}", seconds=5.0 + i, ladder=[{"rung": "Mori degree <= 1", "seconds": 2.0 + i}])
+            for i in range(30)]
+    recs += [_rec(f"{100 + i:012x}", status="timeout", seconds=1200.0, ts=2.0) for i in range(30)]
+    recs += [_rec(f"{200 + i:012x}", env=NEW_ENV, seconds=4.0, ts=3.0, setup_seconds=1.0,
+                  ladder_seconds=2.5, ladder=[{"rung": "Mori degree <= 1", "seconds": 2.5}])
+             for i in range(10)]
+    recs += [_rec(f"{300 + i:012x}", status="timeout", env=NEW_ENV, seconds=1200.0, ts=4.0) for i in range(3)]
+    return recs
+
+
+def test_scan_report_versions_and_caps(tmp_path):
+    out = _ledger(tmp_path, _mixed())
+    text = scan_report.report([1], out, max_rows=25)
+    assert "### By code version" in text
+    assert "| 370bcd7 (no source hash: before r3.7) | 60 | 30 | 30 (50%)" in text
+    assert "| 7099a17 src abc123def456 | 13 | 10 | 3 (23%)" in text
+    assert "... and 8 more (`--max-rows 0` lists them all)" in text        # 33 timeouts, 25 shown
+    assert "by code version: 370bcd7 (no source hash: before r3.7) 30, 7099a17 src abc123def456 3" in text
+    assert "of these, the 10 records with setup timing" in text
+    full = scan_report.report([1], out, max_rows=0)
+    assert "more (`--max-rows 0`" not in full
+
+
+def test_scan_report_one_version_has_no_version_table(tmp_path):
+    out = _ledger(tmp_path, [_rec(f"{i:012x}") for i in range(5)])
+    assert "### By code version" not in scan_report.report([1], out)
+
+
+def test_lattice_support_markov_source(monkeypatch):
+    pytest.importorskip("flint")
+    import lattice_support as ls
+    G = frozenset({(0,), (1,)})
+
+    def fake_pf(exe, fails=False):
+        def markov(Q, bound):
+            if fails:
+                raise RuntimeError("4ti2 aborted")
+            return G if exe is None else frozenset({(0,), (1,)})
+        return SimpleNamespace(graver_monomials=lambda Q, b: G, markov_monomials=markov,
+                               four_ti_2_available=lambda: {"markov_exe": exe, "graver_exe": exe})
+    r = {"charges": [[-2, 1, 1]], "mori_coords": [[1]]}
+    assert ls._setup(r, fake_pf(None), 3)["markov_source"] == "Graver set (no 4ti2)"
+    assert ls._setup(r, fake_pf("/bin/markov"), 3)["markov_source"] == "4ti2"
+    s = ls._setup(r, fake_pf("/bin/markov", fails=True), 3)
+    assert s["markov_source"] == "Graver set (4ti2 failed)" and s["markov_monomials"] == G
+
+
+def test_lattice_support_graver_source():
+    """--graver 4ti2 (r3.9f): the lengths are taken against 4ti2's whole Graver set."""
+    pytest.importorskip("flint")
+    import lattice_support as ls
+    G3, G4 = frozenset({(0,), (1,)}), frozenset({(0,), (1,), (4,)})
+    fake = SimpleNamespace(graver_monomials=lambda Q, b: G3, graver_monomials_4ti2=lambda Q, b: G4,
+                           markov_monomials=lambda Q, b: G3,
+                           four_ti_2_available=lambda: {"markov_exe": "/bin/markov", "graver_exe": "/bin/graver"})
+    r = {"charges": [[-2, 1, 1]], "mori_coords": [[1]]}
+    assert ls._setup(r, fake, 3)["graver_monomials"] == G3
+    s = ls._setup(r, fake, 3, "4ti2")
+    assert s["graver_monomials"] == G4 and s["graver_source"] == "4ti2"
+
+
+def test_generate_pf_confirm_and_graver_source():
+    """--confirm reaches the workers' backend, --graver-source reaches solve() (r3.9f)."""
+    import generate_pf as gp
+    calls = []
+    mm = SimpleNamespace(enable=lambda **kw: calls.append(kw), set_geometry=lambda g: None)
+    gp._enable_backend(mm, {"rows": "identity", "geometry": "fm", "confirm": None})
+    gp._enable_backend(mm, {"rows": "identity", "geometry": "fm", "confirm": "product"})
+    gp._enable_backend(mm, {"rows": "identity", "geometry": "fm", "confirm": "canonical"})
+    assert calls == [{"rows": "identity", "workers": 0},
+                     {"rows": "identity", "workers": 0, "confirm": "product"},
+                     {"rows": "identity", "workers": 0, "confirm": "canonical"}]
+    seen = {}
+
+    def fake_solve(**kw):
+        seen.update(kw)
+        raise RuntimeError("stop here")
+
+    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "graver_source": "4ti2"}
+    task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]]}
+    rec = gp._solve(task, opts, (None, SimpleNamespace(solve=fake_solve), None))
+    assert rec["status"] == "error" and "stop here" in rec["error"]
+    assert seen["graver_source"] == "4ti2"
+
+
+def test_generate_pf_r310k_options():
+    """r3.10k: --graver-source 4ti2-box, --graver-radius, --graver-whole, --lattice-base and
+    --graver-whole-order3 reach solve(); the record carries cz's graver_whole."""
+    import generate_pf as gp
+    seen = {}
+
+    def fake_solve(**kw):
+        seen.update(kw)
+        raise RuntimeError("stop here")
+
+    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "graver_source": "4ti2-box",
+            "graver_radius": 4, "graver_whole": "cut", "lattice_base": "whole",
+            "graver_whole_order3": True}
+    task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]]}
+    rec = gp._solve(task, opts, (None, SimpleNamespace(solve=fake_solve), None))
+    assert rec["status"] == "error" and "stop here" in rec["error"]
+    assert (seen["graver_source"], seen["graver_radius"], seen["graver_whole"],
+            seen["lattice_base"], seen["graver_whole_order3"]) == ("4ti2-box", 4, "cut", "whole", True)
+    src = Path(gp.__file__).read_text(encoding="utf-8")
+    assert '"graver_whole": _jsonable(cz.get("graver_whole"))' in src
+
+
+def test_generate_pf_incremental():
+    """Incremental elimination and its two settings reach the workers' backend: by default
+    (None) the backend's own default, on since r3.10f, with the settings given;
+    --incremental passes True, --no-incremental False and no settings."""
+    import generate_pf as gp
+    calls = []
+    mm = SimpleNamespace(enable=lambda **kw: calls.append(kw), set_geometry=lambda g: None)
+    base = {"rows": "identity", "geometry": "fm", "confirm": None}
+    gp._enable_backend(mm, base | {"incremental": True})
+    gp._enable_backend(mm, base | {"incremental": True, "incremental_step": 0.6,
+                                   "incremental_mb": 8000})
+    gp._enable_backend(mm, base | {"incremental": None, "incremental_step": 0.6})
+    gp._enable_backend(mm, base | {"incremental": False, "incremental_step": 0.6})
+    assert calls == [{"rows": "identity", "workers": 0, "incremental": True},
+                     {"rows": "identity", "workers": 0, "incremental": True,
+                      "incremental_step": 0.6, "incremental_mb": 8000},
+                     {"rows": "identity", "workers": 0, "incremental_step": 0.6},
+                     {"rows": "identity", "workers": 0, "incremental": False}]
+
+
+def test_progress_logs_are_the_default(tmp_path):
+    """r3.10f: a scan keeps progress logs unless told --no-progress-logs."""
+    import generate_pf as gp
+    assert gp._progress_dir({}, tmp_path / "a") == tmp_path / "a" / "progress"
+    assert (tmp_path / "a" / "progress").is_dir()
+    assert gp._progress_dir({"progress_logs": None}, tmp_path / "b") == tmp_path / "b" / "progress"
+    assert gp._progress_dir({"progress_logs": True}, tmp_path / "c") == tmp_path / "c" / "progress"
+    assert gp._progress_dir({"progress_logs": False}, tmp_path / "d") is None
+    assert not (tmp_path / "d").exists()
+
+
+def _rung_line(name, monomials, dims, seconds, c3=None):
+    """A rung line as solve(verbose=True) prints it (driver.py), for read_progress."""
+    sk, extra = "searched order [2]", (f", c_3 = {c3}" if c3 is not None else "")
+    return (f"  ansatz {name:18s} ({monomials:3d} monomials): {sk:22s} {dims}{extra}"
+            f"   [{seconds:.1f}s]")
+
+
+def test_progress_log_of_a_killed_solve(tmp_path):
+    """--progress-logs (r3.10e): the solve runs verbosely into progress/ID.log, and the parent
+    reads from it the last rung finished into a timeout's record; a proven class's log goes,
+    and without the flag nothing changes."""
+    import generate_pf as gp
+    seen = {}
+
+    def fake_solve(**kw):
+        seen.update(kw)
+        print("seeded 7 GKZ box operators of orders [2, 4, 3, 2, 2, 4, 3]")
+        print(_rung_line("Mori degree <= 1", 8, "S_2 6/10, S_3 34/44", 0.2))
+        print(f"  ansatz {'+ Graver, 22':18s} ( 22 monomials): adds nothing, skipped")
+        print(_rung_line("+ Graver (transported)", 83, "S_2 9/10, S_3 44/44", 12.5))
+        print("  proven on '+ Graver (transported)' by the rank bound (12 = 2h+2); "
+              "the ladder goes on for the filtered basis")
+        print(_rung_line("+ graver^2 deg<=7", 358, "S_2 9/10, S_3 44/44", 414.4, c3=0))
+        raise RuntimeError("stop here")
+
+    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "progress_dir": str(tmp_path)}
+    task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]],
+            "glsm_id": "0123456789ab"}
+    out, err = sys.stdout, sys.stderr
+    rec = gp._solve(task, opts, (None, SimpleNamespace(solve=fake_solve), None))
+    assert (sys.stdout, sys.stderr) == (out, err)
+    assert rec["status"] == "error" and "stop here" in rec["error"] and seen["verbose"] is True
+    log = tmp_path / "0123456789ab.log"
+    assert log.read_text().startswith("0123456789ab  started ")
+    p = gp._with_progress({"status": "timeout", "seconds": 3600.0}, log)["progress"]
+    assert p == {"log": "progress/0123456789ab.log", "rungs": 3, "rungs_seconds": 427.1,
+                 "last_rung": "+ graver^2 deg<=7", "monomials": 358,
+                 "dims": {"2": [9, 10], "3": [44, 44]}, "last_rung_seconds": 414.4,
+                 "proven_rung": "+ Graver (transported)"}
+    assert gp._with_progress({"status": "not proven"}, log) == {"status": "not proven"}
+    assert log.exists()
+    assert gp._with_progress({"status": "proven"}, log) == {"status": "proven"}
+    assert not log.exists()
+    assert gp._with_progress({"status": "timeout"}, log) == {"status": "timeout"}
+    seen.clear()
+    gp._solve(task, opts | {"progress_dir": None}, (None, SimpleNamespace(solve=fake_solve), None))
+    assert seen["verbose"] is False and not log.exists()
+    assert gp._task({"glsm_id": "0123456789ab", "kind": "charges", "charges": [[-2, 1, 1]],
+                     "mori_rays": [[-2, 1, 1]]})["glsm_id"] == "0123456789ab"
+
+
+def test_partial_records(tmp_path):
+    """--partial-records (r3.11.37, draft): the worker passes solve(checkpoint=) a writer of
+    progress/ID.ckpt.json; a timeout, crash or error record takes the operators from it
+    (`partial`), a checkpoint with a proof makes the record proven (filled only with the
+    filtration), records that have operators are left alone, and the file goes in every case.
+    The worker records its peak memory."""
+    import generate_pf as gp
+    from toricpf.ideal import PFOperator
+    g1 = PFOperator({((0,), (2,)): 1, ((1,), (2,)): -4, ((1,), (1,)): -2}, h=1)
+    g2 = PFOperator({((0,), (3,)): 1, ((1,), (0,)): -6}, h=1)
+    st = {"rung": "Mori degree <= 1", "route": None, "proven_rung": None, "rank_bound": None,
+          "c3": None, "dims": {2: (1, 3), 3: (5, 10)}, "ops": [g1], "seeds_needed": [],
+          "charges": [[-2, 1, 1]], "negative": [0], "mori_coords": [[1]],
+          "ladder": [{"rung": "Mori degree <= 1", "monomials": 2, "searched_orders": [2],
+                      "seconds": 0.5, "dims": {2: (1, 3)}, "basis": 1}], "seconds": 0.7}
+    seen = {}
+
+    def fake_solve(**kw):
+        seen.update(kw)
+        kw["checkpoint"](st)
+        kw["checkpoint"](st | {"rung": "+ Markov", "ops": [g1, g2], "dims": {2: (2, 3), 3: (8, 10)}})
+        raise RuntimeError("stop here")
+
+    task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]],
+            "glsm_id": "0123456789ab"}
+    mods = (None, SimpleNamespace(solve=fake_solve), None)
+    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "progress_dir": str(tmp_path),
+            "partial_records": True}
+    rec = gp._solve(task, opts, mods)
+    assert rec["status"] == "error" and rec["peak_rss"] in ("exact", "upper bound")
+    assert rec["peak_rss_mb"] > 0
+    ck = tmp_path / "0123456789ab.ckpt.json"
+    saved = json.loads(ck.read_text())
+    assert saved["rung"] == "+ Markov" and saved["dims"] == {"2": [2, 3], "3": [8, 10]}
+    assert saved["n_basis"] == 2 and saved["orders"] == [2, 3] and saved["filled"] is False
+    out = gp._with_checkpoint(rec, ck)
+    assert out["status"] == "error" and len(out["basis_terms"]) == 2 and out["proven"] is False
+    assert out["partial"]["killed"] == "error" and out["partial"]["rung"] == "+ Markov"
+    assert out["charges"] == [[-2, 1, 1]] and not ck.exists()
+    write = gp._checkpoint_writer(ck)
+    write(st | {"route": "rank", "proven_rung": "Mori degree <= 1", "rank_bound": 4})
+    out = gp._with_checkpoint({"status": "timeout", "seconds": 3600.0}, ck)
+    assert (out["status"], out["proven"], out["route"], out["filled"]) == ("proven", True, "rank", False)
+    assert out["partial"]["killed"] == "timeout" and out["proven_rung"] == "Mori degree <= 1"
+    write(st | {"route": "filtration", "dims": {2: (3, 3), 3: (10, 10)}})
+    out = gp._with_checkpoint({"status": "crashed", "exitcode": -9}, ck)
+    assert (out["status"], out["filled"]) == ("proven", True) and out["exitcode"] == -9
+    # r3.11.76 (M1 of the reviews of 10 Nov): an error is never made proven by its checkpoint
+    # -- the exception can be the one withdrawing the proof (Theorem 'cz': hypotheses fail) --
+    # but it keeps the operators; nor is a checkpoint whose basis awaits certificates (M8)
+    write(st | {"route": "rank", "proven_rung": "Mori degree <= 1", "rank_bound": 4})
+    out = gp._with_checkpoint({"status": "error", "error": "RuntimeError: ... hypotheses fail"}, ck)
+    assert (out["status"], out["proven"], out["route"]) == ("error", False, None)
+    assert out["partial"]["killed"] == "error" and len(out["basis_terms"]) == 1
+    write(st | {"route": "rank", "proven_rung": "Mori degree <= 1", "uncertified_in_basis": 1})
+    out = gp._with_checkpoint({"status": "timeout", "seconds": 3600.0}, ck)
+    assert (out["status"], out["proven"], out["route"]) == ("timeout", False, None)
+    write(st)
+    assert gp._with_checkpoint({"status": "not proven"}, ck) == {"status": "not proven"}
+    write(st)
+    assert gp._with_checkpoint({"status": "timeout", "basis_terms": [1]}, ck) == {
+        "status": "timeout", "basis_terms": [1]}
+    assert not ck.exists() and gp._with_checkpoint({"status": "timeout"}, ck) == {"status": "timeout"}
+    seen.clear()
+    gp._solve(task, opts | {"partial_records": None},
+              (None, SimpleNamespace(solve=lambda **kw: seen.update(kw)), None))
+    assert seen and "checkpoint" not in seen
+
+
+def test_progress_log_takes_c_level_output(tmp_path):
+    """Output written to file descriptor 1 (FLINT, C extensions) lands in the class's log too,
+    and the descriptors are restored afterwards."""
+    import os
+    import generate_pf as gp
+    path = tmp_path / "c.log"
+    before = os.fstat(1)
+    with gp._progress_log(path) as on:
+        os.write(1, b"from C\n")
+        print("from Python")
+    assert on is True and os.fstat(1).st_ino == before.st_ino
+    assert path.read_text() == "from C\nfrom Python\n"
+    with gp._progress_log(None) as on:
+        pass
+    assert on is False
+
+
+def test_scan_report_timeouts_with_progress(tmp_path):
+    """A timeout recorded with --progress-logs shows where it stopped in the report."""
+    p2 = {"rungs": 12, "last_rung": "+ graver^2 deg<=7", "dims": {"2": [9, 10], "3": [42, 44]}}
+    p3 = {"rungs": 5, "last_rung": "+ Graver", "dims": {"2": [10, 10], "3": [43, 44]}}
+    p4 = {"rungs": 7, "last_rung": "+ graver^2 deg<=6", "dims": {"2": [9, 10], "3": [44, 44]},
+          "proven_rung": "+ Graver"}
+    recs = [_rec("a" * 12), _rec("b" * 12, status="timeout", seconds=3600.0, progress=p2),
+            _rec("c" * 12, status="timeout", seconds=3600.0, progress=p3),
+            _rec("d" * 12, status="timeout", seconds=3600.0),
+            _rec("e" * 12, status="timeout", seconds=3600.0, progress=p4)]
+    text = scan_report.report([1], _ledger(tmp_path, recs))
+    assert "| seconds | rungs finished | last rung finished | dims after it | version |" in text
+    assert "| 3600 | 12 | + graver^2 deg<=7 | S_2 9/10 S_3 42/44 |" in text
+    assert "| 3600 | - | - | - |" in text
+    assert ("with a progress log: 3 of 4 finished a rung; order 2 still short after the last "
+            "one in 2, only order 3 or higher in 1; order 3 filled while order 2 is short in 1 "
+            "(proven by the rank bound since r3.10g: rerun them with --goal proof); proven on "
+            "the way, then killed: 1") in text
+    plain = scan_report.report([1], _ledger(tmp_path / "plain", recs[:1] + [recs[3]]))
+    assert "rungs finished" not in plain
+
+
+def test_scan_report_memory_and_partial_records(tmp_path):
+    """r3.11.37: the peak memory per record, and the timeouts that kept operators."""
+    recs = [_rec("a" * 12, peak_rss_mb=812.0, peak_rss="exact"),
+            _rec("b" * 12, peak_rss_mb=2400.5, peak_rss="exact", seconds=99.0),
+            _rec("c" * 12, peak_rss_mb=900.0, peak_rss="upper bound"),
+            _rec("d" * 12, status="timeout", seconds=3600.0, n_basis=15, basis_terms=[[]] * 15,
+                 partial={"killed": "timeout", "rung": "+ Graver"}),
+            _rec("e" * 12)]
+    text = scan_report.report([1], _ledger(tmp_path, recs))
+    assert "### Memory (peak resident memory of the worker process)" in text
+    assert ("3 records with a peak; the class's own peak (`exact`: the worker's first class, or "
+            "one that raised its peak; `--max-tasks 1` makes them all so) in 2: median") in text
+    assert "max 2400 MB" in text and "| bbbbbbbbbbbb |" in text
+    assert "with --partial-records: 1 of them kept the operators found (15 in all)" in text
+    assert "### Memory" not in scan_report.report([1], _ledger(tmp_path / "x", recs[4:]))
+
+
+def test_merge_ledgers(tmp_path, capsys):
+    """merge_ledgers.py (r3.11.38): the best source record of each class is appended to the main
+    ledger when it beats the class's current record over every records*.jsonl of the folder
+    (shards included), with finished_ts = now and `merged`; --dry-run writes nothing; a second
+    run appends nothing."""
+    import merge_ledgers as ml
+    d = tmp_path / "h11_7"
+    d.mkdir()
+    D = lambda a, b=21: {"2": [a, b], "3": [90, 104]}        # noqa: E731
+    main = [_rec("a" * 12, status="not proven", dims=D(12), basis_terms=[[]] * 12, finished_ts=5.0),
+            _rec("b" * 12, finished_ts=5.0),
+            _rec("c" * 12, filled=False, dims=D(20), finished_ts=5.0)]
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in main))
+    (d / "records.shard-0-of-2.jsonl").write_text(json.dumps(_rec("d" * 12, status="timeout",
+                                                                  finished_ts=6.0)) + "\n")
+    src = tmp_path / "tail" / "records_merged.jsonl"
+    src.parent.mkdir()
+    recs = [_rec("a" * 12, status="not proven", dims=D(15), basis_terms=[[]] * 15, finished_ts=1.0),
+            _rec("a" * 12, dims=D(21), finished_ts=2.0),
+            _rec("b" * 12, status="not proven", dims=D(18), finished_ts=9.0),
+            _rec("c" * 12, dims=D(21), finished_ts=3.0),
+            _rec("d" * 12, status="timeout", dims=D(5), basis_terms=[[]] * 5, finished_ts=4.0),
+            _rec("e" * 12, status="not proven", dims=D(7), finished_ts=4.0)]
+    src.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    assert ml.merge([src.parent], d, dry_run=True, verbose=False)["appended"] == 3
+    assert (d / "records.jsonl").read_text().count("\n") == 3
+    t = ml.merge([src.parent], d / "records.jsonl")
+    out = capsys.readouterr().out
+    assert t == {"classes in the sources": 5, "appended": 3, "not better": 1, "refused": 1}
+    assert "eeeeeeeeeeee: REFUSED not proven S_2 7/21 S_3 90/104: a class the target has no " in out
+    assert "aaaaaaaaaaaa: not proven S_2 12/21 S_3 90/104 -> proven S_2 21/21 S_3 90/104" in out
+    assert "dddddddddddd: timeout -> timeout S_2 5/21 S_3 90/104" in out
+    cur = _common.last_records(sorted(d.glob("records*.jsonl")))
+    assert cur["a" * 12]["status"] == "proven" and cur["a" * 12]["merged"]["finished_ts"] == 2.0
+    assert cur["b" * 12]["status"] == "proven" and "merged" not in cur["b" * 12]
+    assert cur["c" * 12]["filled"] is True and cur["d" * 12]["dims"]["2"] == [5, 21]
+    assert "e" * 12 not in cur
+    assert ml.merge([src], d, verbose=False)["appended"] == 0
+    assert ml.merge([src], d, verbose=False, new=True)["appended"] == 1
+    cur = _common.last_records(sorted(d.glob("records*.jsonl")))
+    assert cur["e" * 12]["status"] == "not proven"
+
+
+def test_merge_ledgers_refusals(tmp_path, capsys):
+    """r3.11.76 (the reviews of 10 Nov): no record of another h11 (M4: a wrong --into put h11 = 7
+    records into h11 = 6), no class the target's glsm_classes.json does not list, and no proof
+    that cannot be trusted (M1, M2) is merged; each is reported with its reason."""
+    import merge_ledgers as ml
+    d = tmp_path / "h11_6"
+    d.mkdir()
+    D6 = {"2": [15, 15], "3": [70, 70]}
+    (d / "records.jsonl").write_text(json.dumps(_rec("a" * 12, status="not proven", h11=6)) + "\n")
+    (d / "glsm_classes.json").write_text(json.dumps(
+        {"h11": 6, "classes": [{"glsm_id": g * 12} for g in "abc"]}))
+    recs = [_rec("a" * 12, h11=6, dims=D6, rank_bound=14),                  # merged
+            _rec("b" * 12, h11=6, dims=D6),                                 # listed: merged
+            _rec("c" * 12, h11=7, dims={"2": [21, 21], "3": [104, 104]}),  # another h11
+            _rec("f" * 12, h11=6, dims=D6),                                 # not listed
+            _rec("a" * 12, h11=6, dims=D6, rank_bound=12, ts=9.0),         # M2: a lower bound
+            _rec("b" * 12, h11=6, dims=D6, ts=9.0, partial={"killed": "error"})]   # M1
+    src = tmp_path / "src.jsonl"
+    src.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    t = ml.merge([src], d)
+    out = capsys.readouterr().out
+    assert t == {"classes in the sources": 4, "appended": 2, "not better": 0, "refused": 2}
+    assert "cccccccccccc: REFUSED proven S_2 21/21 S_3 104/104: h11 = 7, the target's is 6" in out
+    assert "ffffffffffff: REFUSED proven S_2 15/15 S_3 70/70: not a class of the target's " in out
+    cur = _common.last_records(sorted(d.glob("records*.jsonl")))
+    assert cur["a" * 12]["rank_bound"] == 14 and "partial" not in cur["b" * 12]
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("".join(json.dumps(r) + "\n" for r in recs[4:]))
+    assert ml.merge([bad], d, verbose=False)["refused"] == 2
+    assert _common.proof_problems(recs[4]) == ["rank bound 12 < 2h+2 = 14 (M2)"]
+    assert _common.proof_problems(recs[5]) == ["proven from a checkpoint after an error (M1)"]
+    assert _common.proof_problems(_rec("x", h11=6, dims={"2": [16, 15]})) == [
+        "S_2 16/15, Theorem 'cz' says 15 (M2)"]
+    assert _common.proof_problems(recs[0]) == []
+    assert _common.proof_problems(_rec("x", status="timeout")) == []
+
+
+def test_merge_ledgers_reads_an_interrupted_tail(tmp_path, capsys):
+    """r3.11.76 (M5): a run_tail.py out-dir is read from its out_<id>.jsonl -- an interrupted run
+    has no records_merged.jsonl (or one from an earlier run), and its records_<id>.jsonl are
+    the copies of its input, so a merge from it appended nothing."""
+    import merge_ledgers as ml
+    d = tmp_path / "h11_6"
+    d.mkdir()
+    D = {"2": [14, 15], "3": [70, 70]}
+    (d / "records.jsonl").write_text(json.dumps(_rec("a" * 12, status="not proven", dims=D)) + "\n")
+    out_dir = tmp_path / "tail"
+    out_dir.mkdir()
+    (out_dir / "records_aaaaaaaaaaaa.jsonl").write_text(
+        json.dumps(_rec("a" * 12, status="not proven", dims=D)) + "\n")
+    (out_dir / "out_aaaaaaaaaaaa.jsonl").write_text(
+        json.dumps(_rec("a" * 12, dims={"2": [15, 15], "3": [70, 70]}, ts=5.0)) + "\n")
+    assert ml.source_files([out_dir]) == [out_dir / "out_aaaaaaaaaaaa.jsonl"]
+    (out_dir / "records_merged.jsonl").write_text("")                # from an earlier run
+    assert ml.source_files([out_dir]) == [out_dir / "out_aaaaaaaaaaaa.jsonl"]
+    assert ml.merge([out_dir], d, verbose=False)["appended"] == 1
+    cur = _common.last_records([d / "records.jsonl"])
+    assert cur["a" * 12]["status"] == "proven"
+    h = tmp_path / "h11_5"
+    h.mkdir()
+    (h / "records.jsonl").write_text("")
+    (h / "records.shard-0-of-2.jsonl").write_text("")
+    assert ml.source_files([h]) == [h / "records.jsonl", h / "records.shard-0-of-2.jsonl"]
+
+
+def test_scan_report_flags_proofs_that_cannot_be_trusted(tmp_path):
+    """r3.11.76: the report lists the proven records _common.proof_problems rejects."""
+    recs = [_rec("a" * 12), _rec("b" * 12, partial={"killed": "error"})]
+    text = scan_report.report([1], _ledger(tmp_path, recs))
+    assert "**1 proven records that cannot be trusted**" in text
+    assert "| bbbbbbbbbbbb | ? | proven from a checkpoint after an error (M1) | S_2 1/1 |" in text
+    assert "cannot be trusted" not in scan_report.report([1], _ledger(tmp_path / "ok", recs[:1]))
+
+
+def _verify_case(tmp_path):
+    from toricpf.driver import solve
+    from toricpf.examples import EXAMPLES
+    ex = EXAMPLES["OCTIC"]
+    I = solve(charges=ex["mum_charges"], mori_rays=ex["mori_rays"], verbose=False)
+    terms = [[[list(a), list(b), str(int(c))] for a, P in g.by_z().items() for b, c in P.items()]
+             for g in I.setup["cz"]["basis"]]
+    good = _rec("a" * 12, h11=2, dims={"2": [1, 1], "3": [4, 4]}, rank_bound=6, negative=[0],
+                charges=[[int(x) for x in r] for r in I.setup["charges"]], basis_terms=terms)
+    wrong = json.loads(json.dumps(terms))
+    wrong[0][0][2] = str(int(wrong[0][0][2]) + 1)
+    recs = [good, dict(good, glsm_id="b" * 12, basis_terms=wrong),
+            dict(good, glsm_id="c" * 12, basis_terms=terms[1:]), _rec("e" * 12, status="timeout")]
+    d = tmp_path / "h11_2"
+    d.mkdir()
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    return d
+
+
+def test_verify_records(tmp_path, capsys):
+    """scripts/verify_records.py (r3.11.77; M16 of the reviews of 10 Nov): each proven record
+    re-proven from its own lines -- certificates with Fourier-Motzkin, the dims and the rank
+    bound by the script's own algebra at fresh points.  A changed coefficient fails its
+    certificate; a dropped operator leaves the filtration short and the bound open; a second
+    run takes up only what is not done yet."""
+    import verify_records as vr
+    d = _verify_case(tmp_path)
+    assert vr.main([str(d)]) == 1
+    out = capsys.readouterr().out
+    res = {r["glsm_id"]: r for r in map(json.loads, (d / "verify_records.jsonl").read_text().splitlines())}
+    assert set(res) == {"a" * 12, "b" * 12, "c" * 12}
+    a, b, c = res["a" * 12], res["b" * 12], res["c" * 12]
+    assert (a["verdict"], a["agrees"], a["rank_bound"], a["certified"]) == ("proven", True, 6, 2)
+    assert a["dims"] == {"2": [1, 1], "3": [4, 4]} and a["problems"] == []
+    assert b["problems"] == ["1 operators fail their certificate"] and not b["agrees"]
+    assert c["verdict"] == "not proven" and c["problems"] == [] and c["dims"]["2"] == [0, 1]
+    assert "3 records verified: 1 proven again, 2 failing or disagreeing" in out
+    assert "FAIL bbbbbbbbbbbb: not proven; 1 operators fail their certificate" in out
+    assert vr.main([str(d), "--only", "a" * 12]) == 0
+    assert "1 proven records selected; 1 already in" in capsys.readouterr().out
+    ops = [{((0,), (2,)): 1, ((1,), (0,)): -2}]                   # theta^2 - 2z (h = 1)
+    dims, bound = vr.dims_and_bound(ops, 1, 3, 6, [5], (1 << 89) - 1)
+    assert dims == {2: 1, 3: 2} and bound == 2
+
+
+@pytest.mark.slow
+def test_verify_records_in_parallel(tmp_path, capsys):
+    """verify_records.py --cores 2: the same results from worker processes."""
+    import verify_records as vr
+    d = _verify_case(tmp_path)
+    assert vr.main([str(d), "--cores", "2"]) == 1
+    assert "3 to verify on 2 processes" in capsys.readouterr().out
+    res = {r["glsm_id"]: r["verdict"] for r in map(json.loads, (d / "verify_records.jsonl").read_text().splitlines())}
+    assert res == {"a" * 12: "proven", "b" * 12: "not proven", "c" * 12: "not proven"}
+
+
+def test_audit_proofs(tmp_path, capsys):
+    """scripts/audit_proofs.py (r3.11.76): every proven line below a folder, flagged with the
+    reasons it cannot be trusted; exit status 1 if any is."""
+    import audit_proofs as ap
+    d = tmp_path / "outputs" / "h11_6"
+    d.mkdir(parents=True)
+    D6 = {"2": [15, 15], "3": [70, 70]}
+    recs = [_rec("a" * 12, h11=6, dims=D6, rank_bound=14), _rec("b" * 12, status="timeout"),
+            _rec("c" * 12, h11=6, dims=D6, partial={"killed": "error"}),
+            _rec("d" * 12, h11=6, dims=D6, confirm_mismatch=16)]
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs) + "{cut")
+    t = ap.audit(tmp_path)
+    out = capsys.readouterr().out
+    assert (t["files"], t["records"], t["proven"], len(t["flagged"])) == (1, 4, 3, 2)
+    assert "FLAG cccccccccccc (h11 = 6)" in out and "after an error (M1)" in out
+    assert "rank certificate 16 on the filled filtration" in out
+    assert out.rstrip().endswith("2 proven records flagged")
+
+
+def test_bench_ladder_columns():
+    import bench_ladder as bl
+    assert bl._cert({"certified": 9, "uncertified": 3}) == "cert 9/12"
+    assert bl._cert({}) == "cert -"
+    m = bl._mm({"mm": {"t eliminate": 12.34, "t reconstruct": 5.0, "max primes": 3}})
+    assert m == "elim 12.3s recon 5.0s primes 3"
+    m = bl._mm({"mm": {"t eliminate": 2.0, "t reconstruct": 1.0, "max primes": 2,
+                       "t extend": 0.25, "incremental continued": 4}})
+    assert m == "elim 2.0s recon 1.0s primes 2 ext 0.2s cont 4"
+    assert bl._mm({}) == ""
+
+
+def test_solve_one_coef_sizes():
+    import solve_one as so
+    g1 = SimpleNamespace(_t={((0,), (2,)): 3, ((1,), (0,)): -(2 ** 40)})
+    g2 = SimpleNamespace(_t={((0,), (1,)): Fraction(1, 2 ** 70)})
+    g3 = SimpleNamespace(_t={((0,), (0,)): 1})
+    assert so._bits(g1) == 41 and so._bits(g2) == 71 and so._bits(g3) == 1
+    I = SimpleNamespace(_gens=[g1, g2, g3], setup={"cz": {"unreduced_basis": [g1, g3]}},
+                        mm=SimpleNamespace(history=[{"primes": 2}, {"primes": 5}]))
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        so.coef_sizes(I)
+    out = buf.getvalue()
+    assert "primes per null space (2): [2, 5]" in out
+    assert "the 2 basis operators: [1, 41]" in out and "the 1 other generators" in out
+    assert "basis max 41, others max 71" in out
+
+
+@pytest.mark.slow
+def test_export_kappa_selftest():
+    """export_kappa.py --selftest: kappa against the stored models' operators (Griffiths
+    transversality at the MUM point), a wrong kappa caught, the quintic's chi check."""
+    import export_kappa
+    with redirect_stdout(io.StringIO()) as out:
+        assert export_kappa.selftest() is not False
+    assert "SELFTEST PASSED" in out.getvalue()
+
+
+def test_results_table(tmp_path):
+    """results_table.py: the counts per h11 from the newest record of each class, the Markdown
+    block of the README rewritten in place, the LaTeX table for pf_note.tex."""
+    import results_table as rt
+    d = tmp_path / "h11_2"
+    d.mkdir()
+    recs = [_rec("a", seconds=4.0, ts=1.0), _rec("b", status="timeout", ts=1.0),
+            _rec("b", seconds=8.0, ts=2.0, filled=False, c3=1, orders=[2, 3]),
+            _rec("c", status="not proven", ts=1.0)]
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (d / "glsm_classes.json").write_text(json.dumps({"classes": [{"glsm_id": g} for g in "abcd"]}))
+    r = rt.row(2, tmp_path)
+    assert (r["classes"], r["proven"], r["filled"], r["short"], r["not proven"], r["not run"],
+            r["c3 > 0"], r["max operators"], r["open"]) == (4, 2, 1, 1, 1, 1, 1, 2, ["c"])
+    readme = tmp_path / "README.md"
+    readme.write_text(f"intro\n{rt.BEGIN}\nold\n{rt.END}\nend\n")
+    rt.rewrite_readme(readme, rt.markdown([r]))
+    text = readme.read_text()
+    assert "old" not in text and "| 2 | 4 | 2 | 1 | 1 |" in text and text.endswith(f"{rt.END}\nend\n")
+    assert r"\toprule" in rt.latex([r]) and "2 & 4 & 2 & 1 & 1" in rt.latex([r])

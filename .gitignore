@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+src/toricpf/_version.py
+
+# tools
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# run outputs (the polytope lists in data/ are tracked)
+results/
+*.log
+examples/operators.txt
+
+# LaTeX build products (the PDFs are built by CI)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+*.synctex.gz
+# the compiled documents only: PDFs under figures/ stay tracked
+papers/*/*.pdf
+docs/development/*.pdf
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+outputs/
+outputs_*/

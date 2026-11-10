@@ -1,0 +1,172 @@
+# toricpf
+
+Picard–Fuchs ideals of toric hypersurface Calabi–Yau threefolds about a point of maximal
+unipotent monodromy, reconstructed from the power series of the fundamental period, together
+with a **proof** that what was found is the whole ideal over C(z).
+
+```python
+import toricpf
+
+I = toricpf.solve(points=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,1,2],[-2,-2,-3,-2]])
+I.setup["cz"]["basis"]      # the proven generating set over C(z); also I.cz_minimal()
+```
+
+This is release 1.0.0 (November 2026): the code, and the Picard–Fuchs ideals of the
+favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all but a few proven
+([Results](#results)).
+<!-- 1.0.0: the counts and the chart sentence under Scans are updated from the rerun's ledgers -->
+
+`solve` builds a chart in which z = 0 is a MUM point, seeds the GKZ box operators, and widens
+the ansatz order by order towards the dimensions Theorem "cz" predicts (C(h,2) operators of
+order 2, then c₃ of order 3) until a generating set over C(z) is proven; it then prints one
+PROVEN line. The only assumption on the polytope is **favorability**. A charge matrix works too
+(`solve(charges=Q, mori_rays=rays)`), including complete intersections (`negative=(0, 1, ...)`).
+
+## Install
+
+Everything, CYTools included, goes into a new conda environment called `toricpf`, which
+leaves your other environments alone. From the repository root:
+
+```bash
+conda env create -f environment.yml
+conda activate toricpf
+```
+
+Or, in an existing environment with Python ≥ 3.10:
+
+```bash
+pip install -e ".[all,test]"
+```
+
+The one hard requirement is **python-flint ≥ 0.8** (0.8 is the newest on conda-forge). The
+extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
+for the multimodular backend), `display` (sympy, factored printing) and `test`.
+
+toricpf computes Graver sets itself. For Markov bases it uses 4ti2's `markov` program, but only a
+copy installed in the environment toricpf runs in (`environment.yml` installs conda-forge's);
+copies elsewhere on the PATH, such as Homebrew's, are ignored. Without one, the Graver set takes
+the Markov basis's place, and a 4ti2 that fails is reported once and replaced the same way.
+
+## Start here
+
+* **`examples/quickstart.ipynb`**: put the points of a polytope in the first cell and run it
+  (the default is the quintic's polytope). It can also run over the lists in `data/`.
+* **`examples/examples.ipynb`**: a tour of the stored models in `src/toricpf/examples.py`: the
+  octic against its published operators, the Hulek–Verrill family (a complete intersection),
+  step by step, and P⁵[3,3].
+* **`docs/guide.md`**: choosing the ansatz, reading the output when something does not close,
+  thin supports, what costs time.
+
+## What each run proves
+
+| check | statement | method |
+|---|---|---|
+| annihilation | every operator of the basis kills ϖ₀ **to all orders** (a proof, or a witness N where it fails) | the recurrence of the closed form, region by region: `certify` |
+| completeness over C(z) | the basis has C(h,2) independent operators of order 2 and fills I_≤3 (Corollary "cz"), or its ideal has holonomic rank ≤ 2h+2, hence equals I_PF and its solution space is exactly the span of the periods | `CzBasis`, `holonomic_rank_bound` |
+| MUM structure (C[z], optional) | the initial forms at z = 0 have Hilbert function (1,h,h,1,0) = the even cohomology of X | `solve(..., initial_forms=True)` |
+
+The rank and dimension checks are evaluated at an integer point modulo a 61-bit prime. Both
+need only *lower* bounds on ranks over C(z), and specialization never raises a rank, so a
+check that reaches the predicted value is a proof; an unlucky point can only make it fail.
+
+A proven class is **filled** when its basis has every order at its target (the filtered basis:
+C(h,2) operators of order 2 and c₃ of order 3), and **short** when it is proven by the
+holonomic-rank route with an order still short: a complete generating set, some of whose
+low-order generators are not exhibited. `solve()` runs until the basis is filled
+(`goal="basis"`); `goal="proof"` stops at the first proof.
+
+## Results
+
+One `solve()` per GLSM class of favorable polytopes from the Kreuzer–Skarke lists in `data/`
+(`scripts/generate_pf.sh`; classes by `scripts/glsm_classes.py`):
+
+<!-- results:begin -->
+The table is written here from the scans' ledgers by
+`python scripts/results_table.py 1 5 --readme README.md`.
+<!-- results:end -->
+
+The ledgers (one JSON record per class: the class, its polytopes, the chart, the proven basis
+with exact coefficients, the route of the proof, timings, the code version) and the tables made
+from them (`glsms`, `polytopes`, `operators` as Parquet, and a text view) are attached to the
+GitHub release as `toricpf-results-h11-1-5.tar.gz`; `docs/outputs.md` describes them and
+`scripts/pf_outputs.py` loads them (`load(5)`). A class the ladder leaves open is recorded as
+such: its record says exactly what it lacks (the operators found, and which orders are short),
+and a proven one carries its proof.
+
+## Scans
+
+```bash
+cd scripts
+./generate_pf.sh 1 5 8          # h11 = 1..5 on 8 processes; stop and rerun at any time
+```
+
+Finished classes are never redone; `--retry`, `--only`, `--shard` and the options of `solve()`
+are in `scripts/README.md` and `python scripts/generate_pf.py --help`. For a polytope, `solve()`
+takes the MUM chart of smallest degree on the period's support (`mum_chart=None`). The published
+h¹¹ = 1-5 ledgers were computed in census chart 0, which `mum_chart="census"` (`--mum-chart
+census`) reproduces -- except 51 h¹¹ = 5 classes rerun in the minimal-degree chart
+(`--mum-chart min_degree`; their records' `options` and `chart_choice` say so).
+
+Which options belong to the default pipeline and which are alternatives, experimental or
+research tools, with what decided each: `docs/options.md` (the register; a test keeps it
+complete).
+
+## The multimodular backend
+
+`solve()` uses it by default: null spaces modulo word-size primes with rational reconstruction,
+series-free rows (`rows="identity"`, so a thin support cannot produce false operators), and
+faster certificates, with the same proofs. By default it runs in one process and one FLINT
+thread, so that many solves can run side by side, one per polytope. For one large solve, add
+worker processes and FLINT threads, one per CPU:
+
+```python
+toricpf.solve(points=P, workers="auto", threads="auto")
+```
+
+On THIN5 that takes the solve from 27.8 s to 17.7 s on an M-series Mac. `method="modular"` is
+the original path. The defaults are `toricpf.driver.SOLVE_DEFAULTS`; the backend is loaded on
+first use, never on import, and `toricpf.multimodular.enable(...)` sets its settings for
+everything built afterwards, `solve()` included. See [docs/multimodular.md](docs/multimodular.md).
+
+## Repository layout
+
+```
+src/toricpf/   the package; src/toricpf/README.md says what each file does
+examples/      quickstart.ipynb, examples.ipynb, the Hulek-Verrill notebook
+data/          polys1.txt, polys2.txt, ...: Kreuzer-Skarke polytopes by h11 (data/README.md)
+scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.md), single
+               classes and benchmarks, compare_mathematica.py (operators from another program
+               against toricpf's answer)
+tests/         pytest; the slow tests need --runslow
+papers/        the notes (LaTeX), the development history among them (papers/README.md)
+docs/          guide.md, multimodular.md, outputs.md (the scans' records and tables),
+               options.md (the register of options)
+```
+
+## Tests
+
+* `pytest`: the fast tests (a few minutes).
+* `pytest --runslow`: everything.
+* `pytest --nbmake examples/`: run the notebooks.
+
+* `tests/test_basics.py`: the period, operator algebra, parsing, changes of chart, certificates,
+  the package's public names, the backend loading on first use.
+* `tests/test_examples.py`: the documented answer for every stored model (formerly the
+  integration test), and the reader for `data/`.
+* `tests/test_multimodular.py`: the multimodular backend against the existing path, setting by
+  setting, and PyNormaliz against the built-in polyhedral code (skipped without PyNormaliz).
+
+CI runs the fast tests on every push (Linux, Python 3.10–3.14, once with every extra, and once
+with the oldest python-flint allowed, 0.8.0), the slow tests, the notebooks and macOS weekly,
+and recompiles the notes whenever they change.
+
+## Versions
+
+There is one version, `toricpf.__version__`, taken from the git tags by hatch-vcs: a release
+is tagged `v1.0.0`, and installs between tags report e.g. `1.0.1.dev4+g1a2b3c4`, the commit.
+`solve()` prints it. An editable install fixes the version when it is installed; reinstall
+(`pip install -e .`) after tagging to refresh it.
+
+## License
+
+GPL-3.0-or-later (LICENSE). The notes in `papers/` are not covered; see `papers/README.md`.

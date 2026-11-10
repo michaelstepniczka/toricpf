@@ -1,0 +1,50 @@
+# toricpf and everything it can use, CYTools included, in an environment of its own that
+# leaves every other environment alone.  From the repository root:
+#
+#   conda env create -f environment.yml
+#   conda activate toricpf
+#
+# The CYTools part follows CYTools' own environment file (compiled libraries from conda-forge,
+# the rest from pip), with CYTools itself from PyPI.
+name: toricpf
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  # CYTools' dependencies, as in its environment file
+  - numba
+  - numpy
+  - normaliz
+  - scipy
+  - cvxopt
+  - python-flint>=0.8
+  - ppl
+  - pplpy                    # ready-built here: pip would compile it and needs GMP via pkg-config
+  - pkg-config               # in case another package has to be built from source
+  - joblib
+  - tqdm
+  - requests
+  - osqp>=1.0
+  # 4ti2 for Markov bases: toricpf uses only the copy installed in this environment
+  - 4ti2
+  - jupyterlab
+  - pip
+  - pip:
+      # CYTools' pip dependencies, as in its environment file
+      - pandas
+      - pyarrow
+      - sympy
+      - ortools==9.15.*      # bundles HiGHS 1.12; keep matched to highspy below
+      - highspy==1.12.*      # must match ortools' bundled HiGHS (SONAME clash)
+      - mosek
+      - triangulumancer
+      - pypalp
+      - qpsolvers
+      - cygv
+      - regfans>=0.2.1
+      - latticepts
+      - fanroots
+      - cytools>=1.4
+      # toricpf, with PyNormaliz (PyPI's wheels include Normaliz, also on Apple silicon),
+      # sympy and the test tools
+      - -e .[all,test]

@@ -1,0 +1,58 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install ruff
+      - run: ruff check .
+
+  # The package with nothing but python-flint; tests that need an extra skip themselves.
+  # On Python 3.14, Linux starts worker processes with forkserver (fresh interpreters, as
+  # macOS's spawn does), so the multimodular pools are tested that way on every push.
+  # macOS itself runs weekly in slow.yml.
+  core:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }        # hatch-vcs reads the version from the git tags
+      - uses: actions/setup-python@v6
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install -e ".[test]"
+      - run: pytest --timeout=1800
+
+  # The oldest python-flint allowed: 0.8.0, the newest on conda-forge, which CYTools
+  # environments built with conda have.
+  oldest-flint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[test]" "python-flint==0.8.0"
+      - run: pytest --timeout=1800
+
+  # Every extra: CYTools, PyNormaliz, sympy.
+  full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[test,all]"
+      - run: pytest --timeout=3600

@@ -1,0 +1,733 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[expansion=false]{microtype}   % expansion needs scalable fonts for every shape
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,breaklines=true,frame=single,xleftmargin=1em}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Ann}{\operatorname{Ann}}
+\newcommand{\LM}{\operatorname{LM}}
+\newcommand{\rk}{\operatorname{rank}}
+\newcommand{\spn}{\operatorname{span}}
+\newcommand{\W}{\mathcal{W}}
+\newcommand{\Dz}{\C[z]\langle\theta\rangle}
+\newcommand{\Dq}{\C(z)\langle\theta\rangle}
+\newcommand{\varpiz}{\varpi_0}
+\newcommand{\cols}{\mathcal{C}}
+\newcommand{\RR}{\operatorname{R}}
+\newcommand{\NN}{\textup{[N]}}
+
+\title{A multimodular null space for the Picard--Fuchs search:\\ series rows modulo $p$, rational reconstruction, and series-free rows\\ from the annihilation certificate}
+\author{Working notes (companion to the main note \NN)}
+\date{October 2026 (\texttt{toricpf.multimodular} 2026.10.21.6-mm6, for \texttt{toricpf.ideal} 2026.10.21.6); Section~\ref{sec:since}, what the backend gained in revisions 3.8 to 3.10 of \texttt{toricpf}, added for the release of 5 November 2026; Section~\ref{sec:tail}, the tail's linear algebra, revisions 3.11 (6 November); a Normaliz crash, 8 November}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The search of the main note \NN{} finds Picard--Fuchs operators as the null space of a linear system whose rows are the coefficients $[z^N](L\varpiz)$. Its entries contain the period coefficients $c(n)$, whose size grows linearly with the depth of the rows, and its rows must reach the unisolvence depth, which on thin supports is large. We replace this null space by a multimodular one. Rows are made modulo a word-size prime, with $c(n)\bmod p$ read off factorial tables, and streamed into a tracker that keeps only a maximal independent set of them, so memory is $O(n^2)$ words for $n$ unknowns whatever the depth. The kernel of the kept rows is put in a canonical form (reduced echelon for the term order), recomputed modulo further primes from those rows only, and recovered by the Chinese remainder theorem and rational reconstruction; bad primes are detected by two semicontinuity statements and discarded. We then use the region decomposition of the all-orders certificate of \NN{} to produce rows without any series: the certificate's polynomial $\Phi$ is linear in the unknown operator, so its values at random points of each coset are valid linear conditions. These rows give the annihilators in the box exactly, with about $n$ rows and no depth at all, which removes the false operators that thin supports produce. The tracker keeps the reduced echelon form of the kept rows in blocks and reduces each new batch against it by matrix products, so a batch costs $O(r\,\rk\,n)$ for $r$ new rows rather than a new elimination. Finally, the certificates of \NN{} --- not the null spaces --- turn out to be most of the time of a solve; we compute the same certificates with each region's polynomial built in its free coordinates (an order of magnitude faster on the examples) and check regions in parallel. We state what is proved and what is probabilistic, write the computation out as pseudocode, discuss primes and cores, and record the experiments on the stored examples. Finally we measure how the costs grow with $h$ on products up to $h=6$, separate what grows exponentially in $h$ (regions of a box, brute-force Graver sets, series depth) from what does not (primes, the $\C(z)$-basis and the rank bound), and change the three defaults that were tuned on small boxes and would have failed on large ones (rows are now made and tracked in chunks of bounded size, the worker pools are used only above a work threshold, and the parallel primes of a reconstruction are capped by the memory). Version mm4 keeps the gauge table modulo $p$ (no exact echelon form of the products on any rung), grows the Graver rung in doubling steps, shares the coset geometry between rows and certificates, and records two ideas that were measured and dropped (vectorized rows, slower; reusing rows across rungs, unsound). Version mm5 adds PyNormaliz as a geometry backend: on the thin model it agrees with Fourier--Motzkin on all $606$ regions and is $12$ times faster, flat in the number of free coordinates. Version mm6 rewrites the Fourier--Motzkin fallback (integer rows, the recession span from implicit equalities, project-and-lift, Chernikov's rule), $6$ to $15$ times faster on the same cosets, so that the cross-check of the two stays affordable.
+\end{abstract}
+
+\tableofcontents
+
+\section{What is replaced, and why}\label{sec:intro}
+
+Throughout, $Q$ is a charge matrix (origin column first, $\ell^{(a)}_0\le0$) satisfying condition (a) of \NN{} (the orthant contains the support cone, so $\varpiz=\sum_{n\ge0}c(n)z^n$ is the fundamental period), $c(n)=(-\ell_0\cdot n)!/\prod_{j\ge1}(\ell_j\cdot n)!$, and $\W=\Dz$. A search step of \NN{} (Algorithm \emph{Search}) fixes a box $V$, removes the leading monomials of the products of the known generators that lie in $V$ (gauging), and is left with the unknowns
+\[
+\cols=(\mathfrak m_1,\dots,\mathfrak m_n),\qquad \mathfrak m_i=z^{a_i}\theta^{b_i},\qquad \mathfrak m_1\succ\mathfrak m_2\succ\dots\succ\mathfrak m_n
+\]
+(ordered by the term order, biggest first). For $N\in\Z^h_{\ge0}$ the \emph{series row} $\rho_N\in\Z^n$ has entries
+\begin{equation}\label{eq:row}
+(\rho_N)_i=(N-a_i)^{b_i}\,c(N-a_i)\qquad(\text{$0$ if }N-a_i\not\ge0),
+\end{equation}
+so that $L=\sum_ix_i\mathfrak m_i$ satisfies $[z^N](L\varpiz)=\rho_N\cdot x$. Write $A_M$ for the matrix of the rows with $|N|\le M$ and $A_V=\Ann_\W(\varpiz)\cap\spn\cols$ for the annihilators in the box. The search computes $\ker_\Q A_M\supseteq A_V$ for a depth $M$ chosen by the stopping rule (unisolvence depth plus quiet layers), and \emph{SearchCertified} proves each operator found, deepening the kernel when one fails.
+
+The existing implementation tracks the rank layer by layer modulo $p=2^{61}-1$, computes one exact kernel over $\Z$ on a maximal set of rows independent mod $p$, and checks it against \emph{all} rows. Three costs come from this.
+\begin{itemize}[nosep]
+\item \textbf{Bigints.} The entries \eqref{eq:row} contain $c(N-a)$, a multinomial coefficient: since $\sum_{j\ge1}\ell_j=-\ell_0$, for a hypersurface $c(n)=\binom{-\ell_0\cdot n}{\ell_1\cdot n,\dots,\ell_k\cdot n}\le k^{-\ell_0\cdot n}$, so $\log_2c(n)$ grows linearly with $|n|$ (for the octic: $184$ bits at $|n|=24$, $636$ at $80$, $1287$ at $160$).
+\item \textbf{All rows are stored}, for the final check $A_MK=0$: memory proportional to (number of rows) $\times\,n\,\times$ (entry size).
+\item \textbf{Depth.} On a thin support the rows must reach far out, and an operator can pass every row used and still fail deeper (Example \emph{thin} of \NN: rows to $|N|\approx60$, first failure at $82$).
+\end{itemize}
+The multimodular path (Section~\ref{sec:algorithms}) removes the first two with series rows modulo $p$, and the third with rows that are not series coefficients at all (Section~\ref{sec:identity}). Nothing downstream changes: gauging, the acceptance of new operators, \emph{SearchCertified}, the $\C(z)$-basis, the rank bound and the certificates are those of \NN.
+
+\section{Reduction modulo $p$}\label{sec:modp}
+
+\subsection{Coefficients and rows}
+\begin{lemma}[$c(n)$ modulo $p$]\label{lem:cmodp}
+Let $p$ be a prime larger than every factorial argument $-\ell_e\cdot n$, $\ell_j\cdot n$ that occurs. Then
+\[
+c(n)\equiv\prod_{e}(-\ell_e\cdot n)!\ \prod_{j\ge1}\bigl((\ell_j\cdot n)!\bigr)^{-1}\pmod p
+\]
+on the support, and $c(n)\not\equiv0$ there. Off the support (some $\ell_j\cdot n<0$ or $\ell_e\cdot n>0$) $c(n)=0$.
+\end{lemma}
+\begin{proof}
+Every factor is a factorial of an integer smaller than $p$, hence a unit mod $p$, and $c(n)$ is an integer.
+\end{proof}
+So one table of $k!$ and one of $(k!)^{-1}$ modulo $p$, grown on demand, give each $c(n)\bmod p$ with one lookup per column of $Q$; with $p\approx2^{61}$ the hypothesis always holds. Rows \eqref{eq:row} are then vectors of machine words. For a period given only as a function $n\mapsto c(n)$ (no charge matrix) the value is computed exactly and reduced, and a denominator divisible by $p$ is reported.
+
+\subsection{Ranks, kernels and canonical forms}
+\begin{lemma}[semicontinuity]\label{lem:semi}
+For $A\in\Z^{r\times n}$ and any prime $p$: $\rk_{\F_p}(A\bmod p)\le\rk_\Q A$, hence $\dim\ker_{\F_p}(A\bmod p)\ge\dim\ker_\Q A$, with equality iff $p$ does not divide every nonzero maximal minor of $A$.
+\end{lemma}
+\begin{proof}
+A minor that is nonzero mod $p$ is nonzero over $\Z$.
+\end{proof}
+
+\begin{definition}[canonical form]\label{def:canonical}
+For a field $K$ and a subspace $W\subseteq K^n$, written in the coordinates $\mathfrak m_1\succ\dots\succ\mathfrak m_n$, let $\RR(W)$ be its reduced row echelon form (pivot entries $1$) and $\pi(W)=(\pi_1<\dots<\pi_d)$ its pivot columns. Both are unique; $\{\mathfrak m_{\pi_i}\}$ is the set of leading monomials of $W$.
+\end{definition}
+
+\begin{lemma}[reduction of canonical forms]\label{lem:reduction}
+Let $W\subseteq\Q^n$, $W_\Z=W\cap\Z^n$ and $W_p$ the image of $W_\Z$ in $\F_p^n$. Then $\dim W_p=\dim W$, and $\pi(W_p)\ge\pi(W)$ componentwise. If $\pi(W_p)=\pi(W)$, the entries of $\RR(W)$ are $p$-integral and $\RR(W_p)=\RR(W)\bmod p$.
+\end{lemma}
+\begin{proof}
+$W_\Z$ is saturated, so a $\Z$-basis of it stays independent mod $p$. For the pivots, write $U_j=\spn(e_j,\dots,e_n)$; the pivot set of a subspace is determined by the numbers $\dim(W\cap U_j)$, and $\pi_i$ moves right when these grow. Now $\dim(W\cap U_j)=\dim W-\rk(\text{projection to the first }j-1\text{ coordinates})$, and the rank of the projection of a basis of $W_\Z$ can only drop mod $p$ (Lemma~\ref{lem:semi}), so $\dim(W_p\cap U_j)\ge\dim(W\cap U_j)$ for every $j$. If the pivots agree, let $B$ be a $\Z$-basis matrix of $W_\Z$ and $B_\pi$ its columns at $\pi$. Then $\RR(W)=B_\pi^{-1}B$, and $B_\pi\bmod p$ is invertible because the pivots of $W_p$ are the same; so $\RR(W)$ has denominators dividing $\det B_\pi$, prime to $p$, and $B_\pi^{-1}B\bmod p$ is a reduced echelon basis of $W_p$, i.e.\ $\RR(W_p)$.
+\end{proof}
+
+\begin{corollary}[good primes]\label{cor:good}
+Let $A\in\Z^{r\times n}$, $W=\ker_\Q A$. If $\rk_p A=\rk_\Q A$ and $\pi(\ker_pA)=\pi(W)$, then $\RR(\ker_pA)=\RR(W)\bmod p$. Every prime that violates one of the two conditions shows it: either $\dim\ker_pA>\dim W$, or the same dimension with a pivot pattern that is componentwise later.
+\end{corollary}
+\begin{proof}
+$\ker_pA\supseteq W_p$ with equality iff the ranks agree; then Lemma~\ref{lem:reduction} applies. The second sentence is Lemmas~\ref{lem:semi} and~\ref{lem:reduction}.
+\end{proof}
+So among several primes the rational pattern is recognisable without knowing it: the smallest kernel dimension, and among those the earliest (lexicographically smallest) pivot tuple. Only finitely many primes are bad (they divide one of finitely many nonzero integers).
+
+\subsection{Rational reconstruction}
+\begin{lemma}[Wang; \cite{vzgg} \S5.10]\label{lem:ratrec}
+Let $M\in\Z_{>0}$ and $B$ with $2B^2<M$. For $u\in\Z/M$ there is at most one fraction $a/b$ with $|a|\le B$, $0<b\le B$, $\gcd(b,M)=1$ and $a\equiv bu\pmod M$; the extended Euclidean algorithm on $(M,u)$, stopped at the first remainder $\le B$, finds it when it exists.
+\end{lemma}
+The entries of $\RR(W)$ are combined over primes $p_1,\dots,p_s$ by the Chinese remainder theorem ($M=\prod p_i$) and reconstructed row by row with a running common denominator: once a denominator $D$ has been found, the next entry $u$ is first tried as $uD\bmod M$, which is small whenever its denominator divides $D$ --- the usual case, since a row of $\RR(W)$ has one common denominator. The number of primes is therefore governed by the \emph{height of the answer}, $\log M>2\log(2H)$ with $H$ the largest numerator or common denominator in a row of $\RR(W)$, and not by the size of $c(n)$. For Picard--Fuchs operators $H$ is small: one $61$-bit prime sufficed in most steps of Section~\ref{sec:experiments}, two in the rest. A reconstruction is accepted only after it is confirmed modulo a further prime not used to build it.
+
+\subsection{Streaming}
+\begin{lemma}[the kept rows]\label{lem:tracker}
+Let rows $\rho_1,\rho_2,\dots\in\Z^n$ arrive in order, and let $S$ be the set kept by the greedy rule ``keep $\rho_t$ iff it is independent mod $p$ of the rows kept before''. Then $S$ is independent over $\Q$, $|S|=\rk_p$ of all rows seen, $\ker_\Q S\supseteq\ker_\Q(\text{all rows})$, and equality holds iff $\rk_p(\text{all rows})=\rk_\Q(\text{all rows})$.
+\end{lemma}
+\begin{proof}
+Independence mod $p$ implies independence over $\Q$. $S$ spans all rows mod $p$, so $|S|=\rk_p$. The inclusion is because $S$ is a subset. If $\rk_p=\rk_\Q$ then $S$ is a maximal independent set over $\Q$ as well, so it spans the rows over $\Q$ and the kernels agree; otherwise $\dim\ker_\Q S=n-\rk_p>n-\rk_\Q$.
+\end{proof}
+Only the labels $N$ of $S$ and the reduced echelon form of $\spn S$ are kept (at most $n$ rows of words); a new batch is reduced against that echelon form (Algorithm~\ref{alg:track}), and only its residues are eliminated. Further primes re-evaluate only the rows of $S$, by label.
+
+\begin{lemma}[the sketch]\label{lem:sketch}
+Let $E$ be the reduced echelon form of $\spn S$ modulo $p$, with pivot columns $P$, and $R\in\F_p^{n\times s}$ uniformly random, chosen independently of the rows. For a row $\rho$ put $\rho'=\rho-\rho_PE$ (zero on $P$; $\rho'=0$ iff $\rho\in\spn S$ mod $p$). If $\rho'\neq0$ then $\Pr[\rho'R=0]=p^{-s}$.
+\end{lemma}
+\begin{proof}
+Each column of $\rho'R$ is a nonzero linear form in the entries of that column of $R$, hence uniform on $\F_p$, and the $s$ columns are independent.
+\end{proof}
+The tracker keeps $ER$ (an $\rk\times s$ matrix, $s=4$) and computes $\rho'R=\rho R-\rho_P(ER)$ for every new row in $O(n+\rk)$ word operations; rows with $\rho'R=0$ are declared dependent and dropped without being reduced. A wrong verdict (probability $\le p^{-4}$ per row) drops an independent row, i.e.\ underestimates the rank, with the same effect as an unlucky $p_1$ in Lemma~\ref{lem:tracker}: a kernel that is too big, never too small.
+
+\section{Series-free rows}\label{sec:identity}
+
+\subsection{The certificate with the operator unknown}
+Recall from \NN{} (Theorem \emph{all-orders certificate}) the regions and the polynomial $\Phi$. Let $A=\{a_i\}\subset\Z^h_{\ge0}$ be the $z$-exponents of the unknowns and $a^{\max}=\max A$ componentwise. For $B\subseteq\{1,\dots,h\}$ and $c\in\prod_{i\in B}\{0,\dots,a^{\max}_i-1\}$ let $R_{B,c}=\{N:N_i=c_i\ (i\in B),\ N_i\ge a^{\max}_i\ (i\notin B)\}$ and $A'_{B,c}=\{a\in A:a_i\le c_i\ (i\in B)\}$. For $x\in\Q^n$, i.e.\ $L=\sum_ix_i\mathfrak m_i=\sum_az^aP_a(\theta)$, put
+\[
+\Phi_{B,c}[x](N)=\sum_{a\in A'_{B,c}}P_a(N-a)\prod_{e}\prod_{i=1}^{\tau_{\max,e}-\tau_{a,e}}\bigl(y_e(N)-\tau_{\max,e}+i\bigr)\prod_{j\ge1}\prod_{i=0}^{\sigma_{a,j}-\sigma_{\min,j}-1}\bigl(x_j(N)-\sigma_{\min,j}-i\bigr),
+\]
+with $\tau,\sigma$ as in \NN, maxima and minima taken over $A'_{B,c}$, and $Q_{B,c}=R_{B,c}\cap\{N:\ell_j\cdot N\ge\sigma_{\min,j}\ (j\ge1)\}$.
+
+\begin{theorem}[annihilators in a box]\label{thm:identity}
+$L=\sum_ix_i\mathfrak m_i$ annihilates $\varpiz$ if and only if, for every $(B,c)$, $\Phi_{B,c}[x]$ vanishes on the lattice points of $Q_{B,c}$. Each $\Phi_{B,c}[x](N)$ is linear in $x$, and the condition is equivalent to finitely many polynomial identities, one per coset of $\Lambda=\spn(\operatorname{rec}Q_{B,c})\cap\Z^h$ meeting $Q_{B,c}$, in $\dim\Lambda$ variables, plus finitely many point conditions when $\dim\Lambda=0$.
+\end{theorem}
+\begin{proof}
+This is the certificate of \NN, with one change: the regions are cut by the exponents $A$ of the box instead of those of $L$. The proof there uses only that, for $N\in R_{B,c}$, the terms $z^a$ with $N-a\ge0$ are exactly those with $a\in A'_{B,c}$ and that the Gamma-function identities hold for each of them; both remain true when $A$ contains exponents with $P_a=0$, which contribute nothing to $\Phi$ and only enter $\tau_{\max}$, $\sigma_{\min}$, i.e.\ the common factor $C(N)$, nonzero exactly on $Q_{B,c}$. Linearity in $x$ is visible.
+\end{proof}
+
+\subsection{Random rows}
+Fix a region and a coset of positive dimension $d$, parametrized by $N(t)=N_0+\sum_{s=1}^dt_sw_s$ with $w_s$ a $\Z$-basis of $\Lambda$. The \emph{identity row} at $t\in\Z^d$ is the vector $\rho(t)$ with $\rho(t)\cdot x=\Phi_{B,c}[x](N(t))$; its entries are polynomials in $t$ of degree at most
+\[
+D=\max_{a}\Bigl(k+\sum_e(\tau_{\max,e}-\tau_{a,e})+\sum_{j\ge1}(\sigma_{a,j}-\sigma_{\min,j})\Bigr),
+\]
+$k$ the order of the box. Let $U\subseteq\Q^n$ be the span of all $\rho(t)$, so that by Theorem~\ref{thm:identity} the coset imposes exactly $U^\perp$. For a $0$-dimensional region the rows are $\rho$ at its finitely many lattice points.
+
+\begin{lemma}\label{lem:valid}
+Every identity row is a valid condition: $\rho(t)\cdot x=0$ for every $x\in A_V$ and every $t\in\Z^d$.
+\end{lemma}
+\begin{proof}
+For an annihilator the polynomial $t\mapsto\Phi[x](N(t))$ vanishes on the lattice points of the coset in $Q_{B,c}$, which are Zariski dense in its affine span (\NN), hence identically.
+\end{proof}
+
+\begin{proposition}[how many random rows]\label{prop:random}
+Work modulo $p$ and let $G\subseteq\F_p^n$ be the span of the rows kept so far. If $U_p\not\subseteq G$, then for $t$ with coordinates uniform in $\{0,\dots,2^{62}-1\}$, $\Pr[\rho(t)\in G]\le2D/p$. Consequently, if a batch of $b$ random rows of a coset is not kept in full, then $U_p\subseteq G$ after the batch, except with probability at most $2bD/p$.
+\end{proposition}
+\begin{proof}
+Choose a functional $\lambda$ vanishing on $G$ with $\lambda(U_p)\ne0$; then $t\mapsto\lambda(\rho(t))$ is a nonzero polynomial of degree $\le D$ over $\F_p$, with at most $Dp^{d-1}$ zeros in $\F_p^d$ (Schwartz--Zippel \cite{schwartz,zippel}); each residue class of $t\bmod p$ has probability at most $2/p$ per coordinate under the stated distribution, giving $2D/p$. In a batch, the $j$-th row is rejected only if $U_p\subseteq G_{j-1}$ or an event of probability $\le2D/p$ occurs; a union bound over the batch gives the second claim.
+\end{proof}
+So each coset is sampled in batches, and the batch size grows (by $4\times$, capped by the remaining rank) while whole batches are kept; a coset is closed at the first batch that is not kept in full. The integer points $t$ are drawn once and reduced modulo every prime, so all primes see the same rows, as Section~\ref{sec:modp} requires.
+
+\begin{theorem}[series-free kernel]\label{thm:sfk}
+Let $S$ be the identity rows kept by Algorithm~\ref{alg:idkernel} and $K=\ker_\Q S$. Then $K\supseteq A_V$ always. If every coset was closed correctly in the sense of Proposition~\ref{prop:random} and $p_1$ is good for the system of all identity rows, then $K=A_V$; the failure probability is at most $2D\,r_{\rm tot}/p_1$, $r_{\rm tot}$ the number of rows made, plus the probability that $p_1$ is bad.
+\end{theorem}
+\begin{proof}
+$K\supseteq A_V$ by Lemma~\ref{lem:valid}. If every coset was closed correctly, the kept rows span every $U$ modulo $p_1$, hence (Lemma~\ref{lem:tracker} applied to all identity rows) over $\Q$ when $p_1$ is good; then $K=\bigcap U^\perp=A_V$ by Theorem~\ref{thm:identity}.
+\end{proof}
+A failure can only \emph{add} operators to the kernel, never remove one; the extra ones fail certification. In that case \emph{SearchCertified} deepens with series rows, and the multimodular path then switches that box to series rows.
+
+\section{The computation, step by step}\label{sec:algorithms}
+The path is the module \texttt{toricpf/multimodular.py}; it installs itself into \texttt{toricpf.ideal} on import and is selected by \texttt{method="multimodular"} (and \texttt{rows="series"} or \texttt{"identity"}). The algorithms below replace the null-space step of Algorithm \emph{Search} of \NN{} and the kernel continuation inside Algorithm \emph{SearchCertified}. The first prime is $p_1=2^{61}-1$, the prime of the existing path, so that the series rows stop at the same depth.
+
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllc@{}}
+\toprule
+algorithm & function & replaces in \NN & exact or probabilistic\\
+\midrule
+\ref{alg:rowsmod} & \texttt{\_eval\_rows}, \texttt{\_closed\_cmod} & the rows of \emph{Search} & exact (mod $p$)\\
+\ref{alg:track} & \texttt{\_Tracker.add} & rank tracking, stored rows & kept rows exact; sketch $p^{-4}$\\
+\ref{alg:canon} & \texttt{\_System.canonical\_at} & --- & exact mod $p$\\
+\ref{alg:recon} & \texttt{\_System.reconstruct} & the exact kernel and the check $A_MK=0$ & confirmed by a further prime\\
+\ref{alg:serieskernel} & \texttt{\_series\_kernel} & the null space of \emph{Search} & as the stopping rule\\
+\ref{alg:deepen} & \texttt{\_series\_deepen} & the continuation in \emph{SearchCertified} & as above\\
+\ref{alg:regions} & \texttt{\_region\_geometry} & --- & exact\\
+\ref{alg:idkernel} & \texttt{\_identity\_kernel} & the null space of \emph{Search} & Theorem~\ref{thm:sfk}\\
+\ref{alg:certfast} & \texttt{certify\_fast} & \texttt{certify\_annihilation} & exact (the same proof)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{algorithm}[H]
+\caption{\textsc{RowsModP}$(\text{labels},p)$ --- \texttt{\_eval\_rows}, \texttt{\_closed\_cmod}}\label{alg:rowsmod}
+\begin{algorithmic}[1]
+\Require the grouped unknowns $\{(a,\{(i,b)\})\}$; a prime $p$; labels: points $N$ (series rows) or pairs (region, $N$) (identity rows)
+\Ensure the rows modulo $p$ at the labels, zero rows marked
+\For{each label}
+  \If{series}
+    \For{each group $a$ with $m=N-a\ge0$}
+      \State $\gamma\gets c(m)\bmod p$ from the tables of $k!$ and $(k!)^{-1}$ \Comment{Lemma~\ref{lem:cmodp}; cached per $m$}
+      \State entry $i\gets\gamma\,m^{b_i}\bmod p$ for each $(i,b_i)$ of the group
+    \EndFor
+  \Else \Comment{identity row of region $(B,c)$}
+    \For{each group $a\in A'_{B,c}$}
+      \State $F\gets\prod(y_e(N)-\tau_{\max,e}+i)\prod(x_j(N)-\sigma_{\min,j}-i)\bmod p$ \Comment{the factors of $\Phi_{B,c}$}
+      \State entry $i\gets F\,(N-a)^{b_i}\bmod p$
+    \EndFor
+  \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} Every row of the path; it is the only place the period enters. No coefficient is ever formed as an integer for a \texttt{GLSMPeriod}, and the cone enumerator lists only support points, at which $c(n)>0$, so the exact test $c(n)\neq0$ of the existing support layer is skipped as well. Identity rows need neither the series nor the support: only the charge matrix. With \texttt{workers}$=k$ the labels of a layer or of a round are split over $k$ processes when there are at least \texttt{chunk} of them; each process rebuilds its factorial tables from the charge matrix.
+
+\begin{algorithm}[H]
+\caption{\textsc{Track}$(S,\text{new rows})$ --- \texttt{\_Tracker.add}}\label{alg:track}
+\begin{algorithmic}[1]
+\Require the labels of the kept rows $S$ and the echelon form of $\spn S$ mod $p$ as blocks $(E_k,P_k,E_kR)$: $E_k$ is the identity on its pivot columns $P_k$ and zero on the pivots of the other blocks; new rows with labels, taken \texttt{step} ($=512$) at a time
+\Ensure the new kept set (greedy: a row is kept iff independent of the rows before it), and which new rows were kept
+\If{$|S|=n$} \Return \EndIf \Comment{full rank: nothing can be added}
+\State $B\gets$ the new rows; $Z\gets BR-\sum_kB_{P_k}(E_kR)$ \Comment{the sketch of the residues, Lemma~\ref{lem:sketch}}
+\State drop the rows with a zero row of $Z$ \Comment{in $\spn S$: cost $O(n+\rk)$ each}
+\State $B'\gets B-\sum_kB_{P_k}E_k$ \Comment{matrix products; $B'$ is zero on every old pivot}
+\State $F\gets$ the reduced echelon form of $B'$, with pivots $P'$ and rank $r'$; \textbf{if} $r'=0$ \Return
+\State the rows to keep: the pivot columns of the echelon form of $(B'_{P'})^{\mathsf T}$ (all of them if $r'$ = the number of rows)
+\For{each block $k$} $E_k\gets E_k-(E_k)_{P'}F$, and the same for $E_kR$ \EndFor \Comment{clear the new pivots}
+\State add the block $(F,P',FR)$; append the kept labels
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} It replaces both the rank tracker and the list of all rows (Lemma~\ref{lem:tracker}): memory is the echelon form, $\le n$ rows of words, independent of the depth, and the rank needed by the stopping rule is $|S|$. A batch of $r$ rows costs $O(r\,\rk\,n)$ (products) plus eliminations of size $r$, instead of an echelon computation of all $|S|+r$ rows: the version of 2026.10.21.3-mm1 re-eliminated everything kept at every layer or round, and once more for the kernel. The rows themselves are not stored: the kernel at $p_1$ is read off the blocks (free columns), and other primes re-evaluate rows by label. Since the greedy rule is the same, the kept rows --- and hence every kernel --- are those of mm1 (checked on all examples).
+
+\begin{algorithm}[H]
+\caption{\textsc{Canonical}$(\text{labels},p)$ --- \texttt{\_System.canonical\_at}}\label{alg:canon}
+\begin{algorithmic}[1]
+\Require the labels of the kept rows; a prime $p$; optionally a kernel $K_0\in\Z^{n\times d_0}$ (deepening)
+\Ensure $(\pi,\RR)$ for the kernel of those rows mod $p$, in the coordinates of $\cols$; or \textbf{bad}
+\If{$p=p_1$}
+  \State $Y\gets$ the kernel, read off the tracker's echelon form \Comment{no new elimination}
+\Else
+  \State $S_p\gets\textsc{RowsModP}(\text{labels},p)$, projected to $S_pK_0$ if $K_0$ is given
+  \If{a row is zero or $\rk S_p<|\text{labels}|$} \Return \textbf{bad} \Comment{Lemma~\ref{lem:semi}}\EndIf
+  \State $Y\gets$ a basis of $\ker S_p$
+\EndIf
+\State if $K_0$ is given, $Y\gets K_0Y$ (\textbf{bad} if $K_0Y$ loses rank mod $p$)
+\State \Return $\bigl(\pi(\spn Y),\RR(\spn Y)\bigr)$ with the columns $\mathfrak m_1\succ\dots\succ\mathfrak m_n$ \Comment{Definition~\ref{def:canonical}}
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The object that is the same for every good prime (Corollary~\ref{cor:good}). It is computed in the coordinates of $\cols$ even when the unknowns are the coordinates in an old kernel $K_0$, so that the reconstruction is of the operators themselves.
+
+\begin{algorithm}[H]
+\caption{\textsc{Reconstruct}$(S)$ --- \texttt{\_System.reconstruct}}\label{alg:recon}
+\begin{algorithmic}[1]
+\Require the kept rows $S$ (labels) at $p_1$; a batch size $m$ (\texttt{recon\_batch}, default \texttt{workers})
+\Ensure the primitive integer rows of $\RR(\ker_\Q S)$, as the columns of an $n\times d$ matrix
+\State $(\pi,\RR_1)\gets\textsc{Canonical}(S,p_1)$; \textbf{if} $\pi=\emptyset$ \Return the empty kernel
+\State $\mathcal G\gets\{(p_1,\RR_1)\}$; $X\gets$ the reconstruction from $\mathcal G$; $i\gets2$
+\Loop
+  \State $m'\gets1$ if $X$ exists (it only needs confirming), else $m$
+  \State $\textsc{Canonical}(S,q)$ for the next $m'$ primes $q=p_i,\dots,p_{i+m'-1}$, in parallel; $i\gets i+m'$
+  \For{each of them, in order, $(\pi',\RR')$ at $q$, skipping \textbf{bad} ones}
+    \If{$\pi'<\pi$} $(\pi,\mathcal G)\gets(\pi',\{(q,\RR')\})$; rebuild $X$; \textbf{continue} \Comment{earlier primes bad}\EndIf
+    \If{$\pi'>\pi$} \textbf{continue} \Comment{$q$ is bad}\EndIf
+    \If{$X$ exists and $X\bmod q=\RR'$} \Return the rows of $X$, made primitive \Comment{confirmed}\EndIf
+    \State $\mathcal G\gets\mathcal G\cup\{(q,\RR')\}$; $X\gets$ CRT and rational reconstruction \Comment{Lemma~\ref{lem:ratrec}; may fail}
+  \EndFor
+\EndLoop
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} It replaces the exact kernel and the check against all rows. It returns exactly $\ker_\Q S$ once the confirmation succeeds, except with probability at most $(\#\text{entries})/q$ that a wrong reconstruction agrees with $\RR'$ by accident; a wrong one would not be an annihilator and would fail certification. The cost is one evaluation of $|S|\le n$ rows and one elimination per extra prime --- not of all rows --- and in practice one extra prime (the confirming one) at $61$ bits. While no candidate exists, the $m$ primes of a batch are computed side by side in \texttt{workers} processes (those after the confirming one are wasted, which costs nothing on idle cores); a candidate is confirmed by a single prime, whose rows are made in the pool and whose elimination runs with FLINT's threads.
+
+\begin{algorithm}[H]
+\caption{\textsc{SeriesKernel}$(\cols)$ --- \texttt{\_series\_kernel}}\label{alg:serieskernel}
+\begin{algorithmic}[1]
+\Require the unknowns $\cols$ of a search; margin $m$; the period with its support enumerator
+\Ensure the kernel of the series rows to the depth chosen by the stopping rule of \NN
+\State $z_{\max}\gets\max_i|a_i|$; $M^\ast\gets z_{\max}+u_k$ ($u_k$ the unisolvence depth; or the depth asked for after a failure)
+\State $S\gets\emptyset$; $M\gets-1$
+\Repeat \Comment{the initial block}
+  \State $M\gets M+1$; \textsc{Track}$(S,\textsc{RowsModP}(\text{layer }M,p_1))$
+\Until{$M\ge z_{\max}$ and ($\#$rows made $\ge n$ or $M\ge M^\ast$)}
+\State $q\gets0$ \Comment{quiet layers}
+\While{$|S|<n$ and ($q<m$ or $M<M^\ast+m$)}
+  \State $M\gets M+1$; \textsc{Track}$(S,\textsc{RowsModP}(\text{layer }M,p_1))$
+  \State \textbf{if} $|S|$ grew \textbf{then} $q\gets0$ \textbf{else} $q\gets q+1$
+\EndWhile
+\State \Return \textsc{Reconstruct}$(S)$, the depth $M$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The null space of \emph{Search} with the same rows, the same layers and the same stopping rule, so the same truncated system and the same operators as the existing path (Section~\ref{sec:experiments}). The difference is in what is stored (the kept rows only) and in how the kernel is obtained.
+
+\begin{algorithm}[H]
+\caption{\textsc{DeepenMod}$(K_0,M_0,M_1)$ --- \texttt{\_series\_deepen}, called by \texttt{deepen\_search}}\label{alg:deepen}
+\begin{algorithmic}[1]
+\Require the stored kernel $K_0\in\Z^{n\times d_0}$ of a search to depth $M_0$; a new depth $M_1$
+\Ensure the kernel of the rows to depth $M_1$
+\State $S\gets\emptyset$ \Comment{unknowns: $y\in\Q^{d_0}$, $x=K_0y$}
+\For{$M=M_0+1,\dots,M_1$}
+  \State \textsc{Track}$(S,\ \textsc{RowsModP}(\text{layer }M,p_1)\cdot K_0)$
+  \State \textbf{if} $|S|=d_0$ \textbf{then} \Return the empty kernel
+\EndFor
+\State \Return \textsc{Reconstruct}$(S)$ with $K_0$ \Comment{canonical forms of $\spn K_0Y$}
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} Every annihilator of the deeper rows lies in the old kernel, so the unknowns are its $d_0$ coordinates (\NN, \emph{SearchCertified}); here the new layers are multiplied by $K_0$ modulo $p$ and nothing exact is formed until the reconstruction. In identity mode the stored depth is $-1$ and the continuation starts at layer $0$.
+
+\begin{algorithm}[H]
+\caption{\textsc{Regions}$(A)$ --- \texttt{\_region\_geometry}}\label{alg:regions}
+\begin{algorithmic}[1]
+\Require the $z$-exponents $A$ of a box; the charge matrix
+\Ensure the regions with their factor data, and the row sources: cosets of positive dimension and finite point sets
+\For{$B\subseteq\{1,\dots,h\}$, $c\in\prod_{i\in B}\{0,\dots,a^{\max}_i-1\}$ with $A'_{B,c}\neq\emptyset$}
+  \State $\tau_{\max},\sigma_{\min}$ over $A'_{B,c}$; the inequalities of $Q_{B,c}$ in the free coordinates
+  \If{no free coordinate} a point source if the point lies in $Q_{B,c}$; \textbf{continue} \EndIf
+  \If{$Q_{B,c}$ is infeasible (Fourier--Motzkin)} \textbf{continue} \EndIf
+  \State $\Lambda\gets$ the span of the recession cone, saturated; a complement $\Lambda'$
+  \If{$\dim\Lambda=$ the number of free coordinates} one random source on the whole slab
+  \Else{} enumerate the cosets $N_0+\Lambda$ meeting $Q_{B,c}$ (a bounded box in $\Lambda'$): a random source per coset if $\dim\Lambda>0$, a point source with all of them if $\dim\Lambda=0$
+  \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The same decomposition as the certificate (Theorem~\ref{thm:identity}), done once per set of exponents $A$ and cached: the order-$2$ and order-$3$ searches of one rung share it. The number of regions is at most $\prod_i(1+a^{\max}_i)$; for the Mori rung ($a^{\max}=(1,\dots,1)$) it is at most $2^h$, and it grows with the exponents of large Graver or box rungs.
+
+\begin{algorithm}[H]
+\caption{\textsc{IdentityKernel}$(\cols)$ --- \texttt{\_identity\_kernel}}\label{alg:idkernel}
+\begin{algorithmic}[1]
+\Require the unknowns $\cols$; the sources of \textsc{Regions}$(A)$; a first batch size $b_0$
+\Ensure $\ker_\Q S\supseteq A_V$, equal to $A_V$ with high probability (Theorem~\ref{thm:sfk})
+\State active $\gets$ all sources with batch $b_0$; $S\gets\emptyset$
+\While{active $\neq\emptyset$ and $|S|<n$}
+  \State draw a batch from every active source: all points of a point source, $b$ random integer points of a coset
+  \State \textsc{Track}$(S,\textsc{RowsModP}(\text{batch},p_1))$ \Comment{one echelon computation per round}
+  \State keep active only the cosets whose whole batch was kept, with $b\gets\min(4b,\ n-|S|+b_0)$ \Comment{Proposition~\ref{prop:random}}
+\EndWhile
+\State \Return \textsc{Reconstruct}$(S)$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The null space of \emph{Search} without the series: no factorials, no support enumeration, no unisolvence depth, no stopping rule. The rows made are about $n$ plus a few per coset (Section~\ref{sec:experiments}), and the kernel is the box's exact annihilator space rather than that of a truncation, so a thin support costs nothing extra and \emph{SearchCertified} has nothing to deepen. When a certificate fails anyway, the search of that box is redone with series rows (the driver passes a minimum row degree, which selects them).
+
+\section{Certificates}\label{sec:certificates}
+Every operator that \emph{SearchCertified} accepts is first proven to annihilate $\varpiz$ by the all-orders certificate of \NN{} (\texttt{certify\_annihilation}): for every region $(B,c)$ of the operator's own exponents, $\Phi_{B,c}$ is expanded exactly, the fixed coordinates $N_i=c_i$ ($i\in B$) are substituted, and the result is checked to vanish on each coset (identically) or point. This is pure Python, and in a solve it costs more than the null spaces: on the stand-in, $106$ of the $138$ seconds of the five-ray solve and $286$ of $525$ for the thin model; on the user's machine the Graver rung of the thin model took $161$ seconds, of which its last null space was $24.7$ (Section~\ref{sec:experiments}). No choice of primes or cores in the null space touches this part.
+
+\begin{lemma}[substitute first]\label{lem:subst}
+Let $\phi_t(N)$ be linear forms in $N\in\Z^h$, $\Phi=\sum_aP_a(N-a)\prod_t\phi_t(N)$, and let $\sigma:\Z[N_1,\dots,N_h]\to\Z[N_i:i\notin B]$ be the substitution $N_i\mapsto c_i$ ($i\in B$). Then $\sigma(\Phi)=\sum_aP_a(\sigma(N)-a)\prod_t\sigma(\phi_t)$.
+\end{lemma}
+\begin{proof}
+$\sigma$ is a ring homomorphism.
+\end{proof}
+So the polynomial that \texttt{certify\_annihilation} tests on a region can be built directly in the $k=h-|B|$ free coordinates, from linear forms that already carry the constants $\ell\cdot c$: it is the same polynomial, and every check after it is the same code. A product by a linear form in $k$ variables costs (number of terms)$\times(k+1)$, and the number of terms of a polynomial of degree $D$ falls from $\binom{D+h}{h}$ to $\binom{D+k}{k}$: for every region but the interior one ($B=\emptyset$) the expansion is much smaller. Two further changes keep the proof unchanged: exponent vectors are packed into one integer with more bits per variable than the degree of $\Phi$ (a product by $N_i$ is an integer addition, and there is no carry), and the polyhedral part of a region --- feasibility, the recession span $\Lambda$, the cosets and their base points --- depends only on the region's inequalities, so it is cached across regions and operators.
+
+\begin{algorithm}[H]
+\caption{\textsc{CertifyFast}$(L)$ --- \texttt{certify\_fast}, \texttt{\_check\_region\_free}}\label{alg:certfast}
+\begin{algorithmic}[1]
+\Require an operator $L=\sum_az^aP_a(\theta)$ with integer coefficients; the charge matrix; \texttt{workers}
+\Ensure the \texttt{Certificate} of \texttt{certify\_annihilation}: the same regions, in the same order, with the same verdicts, cosets and witnesses
+\State list the regions $(B,c)$ with $A'_{B,c}\neq\emptyset$ in the order of \texttt{certify\_annihilation}
+\For{each region (in \texttt{workers} processes, results read in order)}
+  \State $\tau_{\max},\sigma_{\min}$ over $A'_{B,c}$; the linear forms $y_e,x_j$ with $N_i=c_i$ substituted ($i\in B$)
+  \State $\Phi\gets\Phi_{B,c}$, multiplied out in the free coordinates only \Comment{Lemma~\ref{lem:subst}}
+  \State the cosets of the region: from the cache, or as in \texttt{\_check\_region} (Fourier--Motzkin, $\Lambda$, the box of base points)
+  \State check $\Phi$ on each coset (identically, after composing with its parametrization) or point, as \texttt{\_check\_region}
+  \State \textbf{if} a check fails and \texttt{stop\_on\_failure}: cancel the rest, \Return the regions so far
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The certificates of a solve, unchanged as proofs and an order of magnitude cheaper on the examples. Within the solves, the $50$ certificates of the five-ray model take $106$\,s with \texttt{certify\_annihilation} and $9$\,s with \texttt{certify\_fast}, the $47$ of the thin model $286$\,s and $20$\,s ($12.6$\,s with two workers on a two-core machine), every one identical to the recorded original. Over all certificates of the five-ray solve and a false variant of each operator (true and false, \texttt{stop\_on\_failure} on and off, $200$ certificates) the results are identical region by region and the time is $346$ against $29$ seconds; over the $6592$ region checks of the thin model's certificates and of false variants, identical as well. The interior region is unchanged in size and becomes the largest single piece; regions are independent, so with $w$ workers the certificate takes about $\max(\text{interior},\ \text{total}/w)$. It is installed as \texttt{PFIdeal.certify} for \texttt{method="multimodular"} (\texttt{I.mm.fast\_certify=False} restores \texttt{certify\_annihilation}). With the cached geometry of the final version, a false variant of each of the $47$ operators of the thin model ($3296$ regions) is rejected by both functions with identical certificates, in $399$ against $104$ seconds: a rejection gains less, because both spend most of it in the same search for a witness. Small operators gain nothing: the eight five-ray operators of a run with 4ti2 ($z$-degree $\le3$, at most $16$ regions each) take $0.37$ and $0.31$ seconds.
+
+\paragraph{Why the output is a proof.} The proof that $L\varpiz=0$ is Theorem \emph{all-orders certificate} of \NN: finitely many polynomial identities $\Phi_{B,c}\equiv0$ on cosets, and finitely many point evaluations. \texttt{certify\_fast} decides exactly these. The polynomials are the same by Lemma~\ref{lem:subst}, and they are computed with exact integers: Python integers, no reduction modulo a prime, no floating point, no random evaluation (the only random choices in the module are in the null spaces, never in a certificate). The packed exponents have more bits per variable than the degree of $\Phi$, so packing is an injective encoding of the monomials and a product cannot carry into the next variable. The coset geometry is exact rational arithmetic (Fourier--Motzkin and integer kernels), and the cache, keyed by the inequalities that determine it, returns what would be recomputed. Each identity is decided as in \texttt{\_check\_region}: $\Phi$ composed with the coset's parametrization is expanded and every coefficient is tested for zero. With workers the regions are checked in other processes and the results read in order, so the certificate is the same object. A passing \texttt{certify\_fast} is therefore a proof to the same standard as \texttt{certify\_annihilation}---modulo the correctness of the implementation, as for any computer-assisted proof. The region-by-region agreement of two independent implementations, on every certificate of the five-ray and thin solves and on a false variant of every operator, is a test of the implementation, not part of the proof.
+
+\section{What is guaranteed}\label{sec:guarantees}
+\begin{theorem}\label{thm:main}
+Let the multimodular path be used inside \emph{SearchCertified} (as \texttt{solve} does). Then every operator returned is a proven annihilator of $\varpiz$ (Theorem \emph{all-orders certificate} of \NN), and so every completeness proof of \NN{} (Corollary \emph{cz}, Theorem \emph{rank}) applies verbatim to the output. Moreover:
+\begin{enumerate}[nosep,label=(\roman*)]
+\item with series rows, the kernel returned is $\ker_\Q S\supseteq\ker_\Q A_M$, with equality unless $p_1$ underestimates $\rk A_M$ (Lemma~\ref{lem:tracker});
+\item with identity rows, the kernel returned contains $A_V$, and equals it except with the probability of Theorem~\ref{thm:sfk};
+\item in both cases a failure enlarges the kernel; the extra operators fail certification and are removed by the existing deepening, and no true annihilator is lost unless a reconstruction is wrong and is nevertheless confirmed by a fresh prime.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+The first sentence is the structure of \emph{SearchCertified}. (i) is Lemma~\ref{lem:tracker} with Algorithm~\ref{alg:recon} returning $\ker_\Q S$ exactly once confirmed. (ii) is Theorem~\ref{thm:sfk}. (iii): in (i) and (ii) the computed kernel contains the true one; the deepening restricts to subspaces of the stored kernel, which still contain every true annihilator.
+\end{proof}
+\begin{remark}[a bare search]
+A plain \texttt{search} does not certify. The existing path checks its kernel against every row exactly; the multimodular one does not, and relies on $p_1$ not dividing the minor that fixes the rank of the truncated system. With identity rows a plain search also relies on Proposition~\ref{prop:random}.
+\end{remark}
+
+\section{Cost, memory, primes and cores}\label{sec:cost}
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & existing (\texttt{modular}) & multimodular, series & multimodular, identity\\
+\midrule
+rows made & to the stopping depth & the same & $\approx n$ + a few per coset\\
+rows stored & all & echelon form, $\le n$ rows & echelon form, $\le n$ rows\\
+entry size & $O(|N|)$ bits (bigints) & one word & one word\\
+period & $c(n)$ exact, cached & $c(n)\bmod p$, tables & not used\\
+final kernel & exact, checked on all rows & CRT + reconstruction & CRT + reconstruction\\
+depth & unisolvence depth + quiet layers & the same & none\\
+extra per box & --- & --- & regions (as the certificate)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\paragraph{Where a null space spends its time.} \texttt{I.mm.last} (and \texttt{I.mm.history}, \texttt{I.mm.total}) splits it into \emph{regions} (identity rows: the regions and cosets, cached per $z$-set), \emph{support} (series rows: the support points of each layer), \emph{rows} (making the rows mod $p_1$), \emph{eliminate} (Algorithm~\ref{alg:track} at $p_1$) and \emph{reconstruct} (everything after: the kernel at $p_1$, the other primes' rows and eliminations, CRT and rational reconstruction). With Algorithm~\ref{alg:track} the elimination at $p_1$ is about one dense elimination of the kept rows plus products for the later batches, and each further prime is one evaluation of the kept rows and one elimination.
+
+\paragraph{How many primes.} $p_1$ does all the elimination; the reconstruction needs primes with $\prod p_i>2H^2$, $H$ the height of $\RR(\ker S)$ (Section~\ref{sec:modp}), and one more to confirm. The count is fixed by the answer: for the thin model at $61$ bits, one prime and the confirming one, $p_1=2^{61}-1=2305843009213693951$ and $p_2=2305843009213693921$ (the largest primes below $2^{61}$), for operators with coefficients up to $4482$. More primes than needed add work and no speed.
+
+\paragraph{Cores.} The work that can use them: rows (independent given their labels; \texttt{workers}), the further primes of a reconstruction (independent; \texttt{workers} with \texttt{recon\_batch}), the elimination inside FLINT (\texttt{threads}, i.e.\ \texttt{flint.ctx.threads} while a null space is computed), the regions of a certificate (independent; \texttt{workers}, Section~\ref{sec:certificates}), and whole polytopes (one \texttt{solve} per process, the cheapest). \texttt{"auto"} means one per CPU.
+
+\paragraph{Prime size.} With \texttt{prime\_bits}$=b$ the primes are the largest below $2^b$ ($b=61$: $2^{61}-1$ first; $b=31$: $2^{31}-1$ first). FLINT accumulates products of residues below $2^{32}$ in fewer machine words than products of $61$-bit residues, so each elimination is cheaper; the reconstruction then needs about $61/b$ times as many primes, which a batch computes side by side. The price is probability: a rank lost at $p_1$ (Lemma~\ref{lem:semi}), the sketch (Lemma~\ref{lem:sketch}) and the random rows (Proposition~\ref{prop:random}) all fail with probability $\sim1/p$, and each failure costs a certification failure and a deeper search, never a wrong answer. At $31$ bits this is negligible ($2D/p\approx10^{-8}$ per batch for $D=10$); below about $25$ bits it begins to show. The notebook has a grid that times a whole solve per setting; the stand-in used here has no FLINT, so the trade-off has to be measured with python-flint.
+
+\section{Experiments}\label{sec:experiments}
+All runs in the MUM charts of \texttt{toricpf.examples}, seeded with the GKZ box operators of the Mori rays, \texttt{search\_certified} at orders $2$ and $3$ with the Mori-degree-$\le1$ monomials; $n$ is the number of unknowns after gauging. In every case the generators of the existing path, of the series path and of the identity path are identical coefficient by coefficient, and \texttt{certify\_all} rejects none.
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcrrrrr@{}}
+\toprule
+model & order & $n$ & series: rows made / kept & depth & identity: rows made / kept & cosets\\
+\midrule
+octic & 2 & 18 & 20 / 17 & 7 & 32 / 17 & 4\\
+ & 3 & 27 & 49 / 26 & 13 & 47 / 26 & 4\\
+five-ray & 2 & 87 & 206 / 87 & 21 & 101 / 87 & 22\\
+ & 3 & 195 & 661 / 194 & 33 & 284 / 194 & 22\\
+$X_{30}$ (thin) & 2 & 74 & 326 / 74 & 163 & 78 / 74 & 16\\
+ & 3 & 169 & 919 / 169 & 243 & 173 / 169 & 16\\
+\bottomrule
+\end{tabular}
+\end{center}
+One or two primes were used in every step. A search of $X_{30}$ stopped deliberately at $|N|=40$ returns five operators, four of them false; continuing its kernel to $|N|=260$ (Algorithm~\ref{alg:deepen}) leaves one, the same by the existing and the multimodular deepening, and it is certified. With the block tracker (mm2) the rows made and kept are the same as above, and on the stand-in the elimination time of the order-$3$ steps fell from $0.67$ to $0.27$ seconds (five-ray, series), $1.9$ to $0.66$ (X$_{30}$, series) and $0.15$ to $0.10$ (five-ray, identity). Every combination of \texttt{prime\_bits} $\in\{20,26,30\}$, \texttt{workers}, \texttt{recon\_batch} and \texttt{threads} gives the same generators on these models.
+
+\paragraph{The thin model.} For Example \emph{thin} of \NN{} ($h=5$) the Mori rung alone produces no operator of order $2$ beyond the seeds, by either kind of row. The false operator $L=(\theta_1-\theta_4)(\theta_3-\theta_4)-3z_1z_2^2z_3(\dots)$ of that example lives on the rung that also carries $z_1z_2^2z_3$, and there ($n=144$ unknowns, order $2$) the two kinds of row behave as follows. Series rows stop at $|N|=59$ ($1832$ rows made, $143$ kept) and return $L$; the certificate rejects it, its first nonzero coefficient is found at $|N|=82$, and the kernel continued to $|N|=85$ (Algorithm~\ref{alg:deepen}) is empty. Identity rows ($38$ regions, $70$ cosets, $210$ rows made, $144$ kept) give the empty kernel at once: there is nothing to certify and nothing to deepen. The generators at the end are the same. On the stand-in backend the order-$2$ step took $14.5$ seconds with series rows (almost all of it rejecting $L$) and $0.5$ seconds with identity rows.
+
+\paragraph{The thin model with python-flint (user's run).} \texttt{solve} with identity rows on the thin model: one MUM chart; Mori rung $0.2$\,s ($S_2$ $3/10$), $+$ Markov ($16$ monomials) $1.3$\,s ($S_2$ $7/10$), $+$ Graver ($119$ monomials) $161.2$\,s ($S_2$ $10/10$, $S_3$ $44/44$), proven over $\C(z)$ with ten order-$2$ operators and rank certificate $12=2h+2$, $163.8$\,s in all. The last null space ($2173$ unknowns, $4080$ rows made, $2152$ kept, $405$ regions, $930$ cosets, kernel $21$) took $24.7$\,s with $2$ primes ($2^{61}-1$ and the confirming $2^{61}-31$). The ten operators coincide coefficient by coefficient with the stored ones (lengths $7$ to $217$ terms, $z$-degree up to $10$, largest coefficient $4482$): the reconstruction returns them exactly. On the stand-in the same solve (one rung, since without 4ti2 the Markov rung already uses the Graver monomials) spent $286$ of its $525$ seconds in the $47$ certificates.
+
+\paragraph{Certificates.} On the stand-in, the five-ray solve takes $140$\,s with \texttt{certify\_annihilation} and $40$\,s with \texttt{certify\_fast} ($50$ certificates: $\approx106$\,s against $10$\,s), and the thin model $553$\,s against $278$\,s ($47$ certificates: $286$\,s against $21$\,s; the rest is the stand-in's slow elimination), with the same $\C(z)$-basis and the same $47$ generators in both cases; Section~\ref{sec:certificates} has the region-by-region comparisons. (Without 4ti2 the stand-in's Markov rung is the Graver set, so its thin-model basis is a different one from the stored operators --- both are proven to generate $I_{PF}$, and the stored operators certify in that run.)
+
+These runs used a pure-Python stand-in for python-flint, so null-space timings are indicative only (the certificates are pure Python either way); they should be re-measured with python-flint.
+
+\paragraph{The five-ray model with 4ti2 and python-flint (user's run, mm1).} \texttt{solve} with identity rows: Mori rung ($6$ monomials) $S_2$ $3/6$, $S_3$ $15/25$; $+$ Markov ($10$ monomials) $S_2$ $6/6$, $S_3$ $24/25$, $c_3=3$, in $0.7$\,s; proven over $\C(z)$ by the rank route with $8$ operators of orders $2,2,2,2,2,2,3,3$, all certified ($13$ polynomial generators), $1.1$\,s in all. Its last null space: $287$ unknowns, $420$ rows made, $284$ kept, $18$ regions, $34$ cosets, $2$ primes, kernel $3$, $0.24$\,s. The stand-in has no 4ti2, so its ``Markov'' rung is the brute-force Graver box ($27$ monomials), and its five-ray solve certifies $50$ operators where the run with 4ti2 has $13$ generators; the two bases span the same filtered pieces, and the certificate timings above refer to the larger set. The same notebook's comparisons: the three paths give the same generators on the octic, the five-ray model and $X_{30}$ ($0.47$, $0.51$ and $0.28$\,s for the five-ray model with the existing, series and identity paths; $1.48$, $1.67$ and $0.17$\,s for $X_{30}$); the order-$2$ step of the thin model takes $11.1$\,s with series rows ($1832$ rows made, $143$ kept, depth $59$, two primes, one deepening) and $0.75$\,s with identity rows ($210$ made, $144$ kept, $70$ cosets, one prime); and on the Mori rung of the five-ray model \texttt{workers=4} took $0.60$\,s against $0.50$ without workers, with the same generators---the box is too small for a pool, which is what the thresholds of Section~\ref{sec:scaling} now decide.
+
+\paragraph{The rank bound at the Mori rung.} The checks of the notebook print \texttt{None} as the rank bound at the Mori rungs of the five-ray model and of $X_{30}$, with every path. That is the expected answer, and raising $K_{\max}$ does not change it ($9$ and $197$ seconds at $K_{\max}=12$): the principal symbols of every generator of those rungs vanish at one point, $\eta=(2,0,1,1)$ and $\eta=(2,1,0,1)$ respectively, so the symbol condition of the rank theorem fails at every $K$. The point is the coordinate vector of the circuit $e_1+e_3-2e_7$ (resp.\ $e_1+e_5-2e_6$) of an edge of $\Delta^\circ$ through its lattice midpoint, a Markov move that the ray binomials do not generate; \NN, Remark \emph{when no bound is returned}, has the argument. On the octic the Mori rung is complete and the bound is $6$ on every path.
+
+\section{Scaling with $h$}\label{sec:scaling}
+Everything above was measured at $h\le6$, and the wide rungs only at $h\le5$. A default that is harmless there can fail at $h=8$, and a cost that is invisible there can dominate. This section separates what grows exponentially with $h$ from what does not, records the growth on a family of products, and says what was changed in mm3 so that the path does not depend on having been tuned on small boxes.
+
+\paragraph{What grows.} For a search at order $k$ on a rung with $z$-monomial set $Z$, componentwise maximum $a^{\max}$, and $n$ unknowns after gauging:
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{5.2cm}rrrr@{}}
+\toprule
+quantity & size & $h=4$ & $h=6$ & $h=8$ & $h=10$\\
+\midrule
+$\theta$-monomials, order $\le2$ / $\le3$ & $\binom{h+k}{k}$ & $15/35$ & $28/84$ & $45/165$ & $66/286$\\
+unknowns before gauging & $|Z|\binom{h+k}{k}$: the rung size times the line above & & & &\\
+identity rows & $\approx n$, plus a few per coset & & & &\\
+elimination at $p_1$ & $O(n^3)$ words, $8n^2$ bytes; at $n=10^4$ about $3\cdot10^{11}$ operations and $0.8$\,GB & & & &\\
+regions of the box, Mori rung & $2^h$ & $16$ & $64$ & $256$ & $1024$\\
+regions of the box, $a^{\max}_i=3$ & $4^h$ & $256$ & $4096$ & $65536$ & $10^6$\\
+brute-force Graver box & $7^h$ points ($|\mu_a|\le3$) & $2401$ & $1.2\cdot10^5$ & $5.8\cdot10^6$ & $2.8\cdot10^8$\\
+series rows & $\sim M^h/h!$ to depth $M$; $M=60$--$90$ on the thin model at $h=5$ & & & &\\
+\midrule
+operators needed & $\binom h2+c_3$ & $6+c_3$ & $15+c_3$ & $28+c_3$ & $45+c_3$\\
+$\C(z)$-basis and rank bound & $\binom{h+4}{4}$ columns at one point & $70$ & $210$ & $495$ & $1001$\\
+primes & set by the operators' coefficients: one and the confirming one in every run so far & & & &\\
+\bottomrule
+\end{tabular}
+\end{center}
+The lines above the rule grow with $h$, three of them exponentially; the lines below do not, or only polynomially and at negligible cost.
+
+\paragraph{Measured.} The Mori rung (orders $2$ and $3$, identity rows, one process, the stand-in backend) on the octic and on products of reflexive polygons and segments, whose Mori cones are simplicial with $|Z|=h+1$; the certificates are those of the operators each step found, by both functions (identical in every case):
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccrrrrrrrr@{}}
+\toprule
+model & $h$ & $k$ & $n$ & rows made / kept & regions & cosets & null space & certified & \texttt{certify\_fast} & original\\
+\midrule
+octic & $2$ & $2$ & $17$ & $32$ / $17$ & $4$ & $4$ & $0.003$\,s & $0$ & --- & ---\\
+ & & $3$ & $27$ & $47$ / $26$ & $4$ & $4$ & $0.005$\,s & $1$ & $0.00$\,s & $0.00$\,s\\
+$(\mathbb P^1)^4$ & $4$ & $2$ & $71$ & $253$ / $63$ & $16$ & $16$ & $0.09$\,s & $8$ & $0.01$\,s & $0.23$\,s\\
+ & & $3$ & $120$ & $301$ / $120$ & $16$ & $16$ & $0.07$\,s & $0$ & --- & ---\\
+$F_1\times F_1$ & $4$ & $2$ & $71$ & $202$ / $68$ & $16$ & $16$ & $0.12$\,s & $3$ & $0.01$\,s & $0.23$\,s\\
+ & & $3$ & $142$ & $294$ / $140$ & $16$ & $16$ & $0.18$\,s & $2$ & $0.00$\,s & $0.09$\,s\\
+$dP_7\times\mathbb P^1\times\mathbb P^1$ & $5$ & $2$ & $121$ & $458$ / $119$ & $32$ & $48$ & $0.41$\,s & $2$ & $0.00$\,s & $0.48$\,s\\
+ & & $3$ & $295$ & $1044$ / $285$ & $32$ & $48$ & $1.09$\,s & $10$ & $0.08$\,s & $3.38$\,s\\
+$dP_7\times F_1$ & $5$ & $2$ & $121$ & $394$ / $120$ & $32$ & $48$ & $0.45$\,s & $1$ & $0.00$\,s & $0.19$\,s\\
+ & & $3$ & $301$ & $884$ / $290$ & $32$ & $48$ & $0.79$\,s & $11$ & $0.10$\,s & $3.21$\,s\\
+$dP_7\times dP_7$ & $6$ & $2$ & $190$ & $775$ / $188$ & $64$ & $144$ & $2.26$\,s & $2$ & $0.00$\,s & $1.90$\,s\\
+ & & $3$ & $534$ & $1501$ / $520$ & $64$ & $144$ & $3.35$\,s & $14$ & $0.24$\,s & $22.5$\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+Three things are visible. On a Mori rung everything stays small: the regions are exactly $2^h$, $n$ grows like $(h+1)\binom{h+k}{k}$, and the null space time like $n^{2}$ to $n^{2.5}$ (from $n=27$ to $n=534$ it grows by $670$), which at these sizes is the Python cost of making rows and not yet the cubic elimination. Second, the speed-up of \texttt{certify\_fast} \emph{grows} with $h$: about $20$ at $h=4$, $30$--$40$ at $h=5$, $90$ at $h=6$, because \texttt{certify\_annihilation} expands $\Phi$ in all $h$ coordinates for every region while most regions have many fixed coordinates. Third, the identity rows overshoot $n$ by a factor of up to three at order $2$ ($775$ made for $188$ kept at $h=6$): every coset gets a first batch of four rows, and there are $144$ cosets; a dependent row costs $O(n)$ to make and $O(n+\rk)$ to reject through the sketch, so the excess is cheap.
+
+\paragraph{What will dominate beyond $h=6$.}
+\begin{enumerate}[nosep,label=(\alph*)]
+\item \emph{The rung, more than $h$.} $|Z|=h+1$ on a simplicial Mori rung, but the Markov and Graver rungs that the ladder needs are wider: $10$ against $27$ monomials for the five-ray model, $16$ against $119$ for the thin one. With $|Z|\approx60$ at $h=8$ a search at order $3$ has $n\approx10^4$: about $3\cdot10^{11}$ word operations of dense elimination (minutes to an hour with FLINT) and $0.8$\,GB per copy of the echelon form.
+\item \emph{Regions.} Identity rows need rows from every coset of every region, and there are $\prod_i(1+a^{\max}_i)$ regions: $2^h$ on a Mori rung, but $3^h$ to $5^h$ on rungs whose exponents reach $2$ to $4$ in every coordinate. The thin model's Graver rung had $405$ regions and $930$ cosets at $h=5$; the same shape at $h=8$ would have tens of thousands, each cheap, most contributing only dependent rows.
+\item \emph{Certificates of long operators.} A certificate has $\prod_i(1+a^{\max}_i(g))$ regions for the operator's own exponents. The thin model's operators of $z$-degree up to $10$ have up to $256$, and their $47$ certificates took $20$\,s with \texttt{certify\_fast} on the stand-in; the analogous operators at $h=8$ would have thousands each.
+\item \emph{The brute-force Graver box}, used when 4ti2 is missing: $7^h$ points, $5.8$ million at $h=8$. Install 4ti2 (\texttt{four\_ti\_2\_available()} says which interface is in use); Markov bases are much smaller than Graver bases and the ladder reaches the Graver rung only when the Markov rung does not close.
+\item \emph{Series rows.} The support points up to depth $M$ number $\sim M^h/h!$, and thin supports need $M$ in the tens to hundreds; past $h\approx6$ only identity rows are viable. They have no depth at all.
+\end{enumerate}
+
+\paragraph{What does not grow.} The number of primes is set by the operators' coefficients, not by $h$: one $61$-bit prime and the confirming one sufficed everywhere, including the $217$-term operators of the thin model. The $\C(z)$-basis and the rank bound work with $\binom{h+3}{3}$ and $\binom{h+4}{4}$ columns at one specialization ($1001$ at $h=10$), negligible next to a search. The answer has $\binom h2+c_3$ operators, quadratic in $h$. And the certificate and the completeness proof of \NN{} do not depend on $h$ in kind: they remain exact.
+
+\paragraph{Defaults that were tuned on small boxes (changed in mm3).} Three behaviours of mm2 were harmless at $h\le5$ and would not have been at $h=8$.
+\begin{itemize}[nosep]
+\item \emph{A round of identity rows was made all at once}: four rows per coset over every coset, as Python lists of integers ($\approx36$ bytes per entry) before any was tracked; with $10^4$ cosets and $n=10^4$ that is about $14$\,GB. Rows are now made and tracked in chunks of about $2^{21}$ entries (\texttt{\_CHUNK\_ENTRIES}, $\approx70$\,MB), the same for the layers of series rows and for deepening, and no more rows are made once the tracker has full rank. The tracker sees the same rows in the same order, so every kernel is unchanged.
+\item \emph{The worker pools were used for any batch of $256$ rows and any certificate with twice as many regions as workers}, regardless of the size of a row or of a region. On small boxes a pool costs more than it saves (the five-ray run above: $0.60$ against $0.50$\,s; on macOS each worker process also imports the modules on first use). Rows and the extra primes of a reconstruction now go to the pool only above $2^{18}$ row entries (\texttt{\_ROWS\_PAR\_ENTRIES}), and a certificate's regions only above $20000$ regions $\times$ terms (\texttt{\_CERT\_PAR\_WORK}).
+\item \emph{The extra primes of a reconstruction were evaluated \texttt{recon\_batch} at a time}, by default one per worker, each process holding an $n\times n$ system of Python integers ($\approx64n^2$ bytes, $6$\,GB at $n=10^4$). The number side by side is now capped so that they fit in half the physical memory.
+\end{itemize}
+\texttt{tests/test\_multimodular.py} runs every example with these sizes at their extremes (rows in chunks of $64$, every batch and every certificate sent to two processes): the generators are identical and the certificates identical region by region.
+
+\paragraph{What we would do next for $h\ge7$ (not implemented).}
+\begin{enumerate}[nosep]
+\item \emph{Lazy regions.} Sample the interior region and the regions of small codimension first, compute the kernel, and add the remaining small regions only for the operators whose certificate fails. The certificate checks every region exactly anyway, so nothing unproven can be returned, and the rows would scale with $n$ instead of with the number of regions.
+\item \emph{Certify the basis, not every generator.} With identity rows a false operator is improbable (Theorem~\ref{thm:sfk}). Certifying only the $\binom h2+c_3$ operators of the $\C(z)$-basis, and falling back to certify-before-offer if one of them fails, keeps every final statement proven---the completeness proof is about the basis alone, and a false generator can at worst spoil the search, after which a basis operator fails its certificate---while cutting the certificates from all generators to the basis ($47$ to $10$ in the stand-in's thin solve).
+\item \emph{Vectorized rows}: below $n\approx2000$ the Python cost of making rows, $O(n)$ per row, is the largest part of a null space; machine-word arrays would remove it.
+\item \emph{Structured elimination.} The rows of a boundary region involve only the unknowns of its $A'_{B,c}$, so ordered by region the matrix is block triangular; and the kernel is small ($\binom h2$ at order $2$), so a black-box method (block Wiedemann, cost $O(n\cdot\text{nonzeros})$) is an alternative to dense elimination at $n\ge10^4$.
+\item \emph{One polytope per process} for scans of the Kreuzer--Skarke list: the cheapest parallelism, with no shared memory at all.
+\end{enumerate}
+
+\section{mm4 and mm5: reusing work, growing the ansatz, Normaliz, and what was dropped}\label{sec:mm4}
+Five directions were tried: PyNormaliz for the polyhedral part, vectorized rows, reuse of work across the rungs of the ladder, the gauge table modulo $p$, and an ansatz grown in steps. Two are in the code (the gauge table modulo $p$; the grown Graver rung), one in a different form than planned (reuse), and two were measured and not adopted. None of them touches a certificate: they change where and how operators are looked for, never how they are proven, and every final statement is still Theorem \emph{all-orders certificate} plus Corollary \emph{cz} or Theorem \emph{rank} of \NN.
+
+\subsection{The gauge table modulo $p$}
+A search removes from its unknowns the leading monomials of $U_V=\spn\{z^c\theta^dg\in V\}$ (\NN, Proposition \emph{exactness of a step}). \texttt{toricpf.ideal} keeps all these products and recomputes the exact, fraction-free reduced echelon form of the whole set whenever products are added---on every rung, and again after each acceptance. In the multimodular path the table now keeps a semi-echelon form modulo $p_1$ and reduces each product once, when it arrives (Algorithm~\ref{alg:gauge}); no exact echelon form of the products is formed on any rung.
+\begin{lemma}[gauging modulo $p$ is complete]\label{lem:gauge}
+Let the products $u_1,\dots,u_m\in\Z^V$ span $U_V$ over $\Q$, and let $\Lambda\subseteq V$ be the pivots of a semi-echelon form of $u_1,\dots,u_m$ modulo $p$. Then $U_V\to\Q^\Lambda$ (restriction to the coordinates $\Lambda$) is onto, and every annihilator in $V$ is a product plus an annihilator vanishing on $\Lambda$: $A_V=U_V+\{L\in A_V: L|_\Lambda=0\}$. If $p$ is good, $\Lambda=\LM(U_V)$ and the search is the exact one.
+\end{lemma}
+\begin{proof}
+The $u_i$ have a $|\Lambda|\times|\Lambda|$ minor on the columns $\Lambda$ that is nonzero modulo $p$, hence over $\Q$, so the restriction is onto. For $L\in A_V$ choose $u\in U_V$ with $u|_\Lambda=L|_\Lambda$; then $L-u\in A_V$ (products of annihilators annihilate) and vanishes on $\Lambda$. At a good prime the pivots of the products modulo $p$ are their exact leading monomials (Lemma~\ref{lem:reduction}).
+\end{proof}
+So a bad prime can only gauge fewer or different coordinates, and the search then returns some products of known generators as well, which the $\C(z)$-basis discards; it never loses an annihilator. The acceptance step (new operators reduced against one another's products inside $V$) is done modulo $p_1$ too, and an operator is dropped only if it also reduces to $0$ modulo $p_2$, on a fresh echelon form of the same rows: dropping a genuinely new operator needs two bad primes at once, and would cost completeness---which the targets of \NN{} check---never a proof.
+
+\begin{algorithm}[H]
+\caption{\textsc{GaugeModP} and \textsc{AcceptModP} --- \texttt{\_ModGaugeTable}, \texttt{\_accept}}\label{alg:gauge}
+\begin{algorithmic}[1]
+\Require the products $u$ added to the table since its last use; the new operators $\mathcal N$ of a search in $V$
+\For{each new product $u$} \Comment{\textsc{GaugeModP}: each row reduced once}
+  \State $r\gets u\bmod p_1$; \textbf{while} $r\ne0$ and $\LM(r)$ is a pivot $\pi$: $r\gets r-r_{\LM(r)}\,\pi$
+  \State \textbf{if} $r\ne0$: make $r$ monic, store it as the pivot of $\LM(r)$
+\EndFor
+\State $P\gets$ a copy of the pivots \Comment{\textsc{AcceptModP}}
+\For{$g\in\mathcal N$ by increasing leading monomial}
+  \If{$g$ is not the first and $g\equiv0$ modulo $P$ (mod $p_1$) and modulo a fresh echelon form of the same rows (mod $p_2$)}
+    \State drop $g$ \Comment{in the span of products inside $V$}
+  \Else
+    \State keep $g$; insert its products $z^c\theta^dg\in V$ into $P$
+  \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What it is for.} The exact table's cost grows with the number of products and with the size of their integers, and it is paid again whenever the table changes; the modular one costs one sparse reduction of word-size entries per product, once. Its pivots coincide with the exact ones in every test (Section~\ref{sec:experiments}: identical unknowns, identical generators, and the same operators dropped as redundant within the box).
+
+\subsection{The Graver rung, grown}
+\texttt{solve(..., grow=True)} (the default from \texttt{toricpf.driver} 2026.10.21.4) no longer adds the Graver set in one rung. Its monomials beyond the Markov set are sorted by anticanonical degree $-\ell_0\cdot a$ (the degree in which the period's Pochhammer symbols grow), then by total degree, and added in steps that double $|Z|$; the ladder stops at the first step whose basis closes. With $n\propto|Z|$ unknowns and a null space costing about $n^3$, the steps before the last cost at most about $\sum_{i\ge1}8^{-i}=1/7$ of the last one when the whole set turns out to be needed; when only a few Graver monomials are needed (the single $z_fz_C$ of \NN, Example \emph{$\mathbb P^2\times F_2$}) the big box is never built. The thin model is the unfavourable case: its basis uses only $26$ of the $119$ monomials, but they reach total degree $10$ and anticanonical degree $3$, and in either order the first $106$ to $112$ monomials are needed, so it cannot stop early. Measured on the stand-in, with the Graver monomials grown from the Mori rung (the sandbox has no 4ti2, so its Markov rung is the whole Graver box and the growth had to be run through \texttt{rungs=}): $\mathbb P^2\times F_2$ closes with $8$ of its $11$ monomials; the thin model needs the whole set and pays $373$ against $308$\,s ($+21\%$). Its steps of $12$, $24$ and $48$ monomials cost $22$\,s together, the $96$-monomial step $117$\,s, and the last $233$\,s---less than the $306$\,s of the single jump, because the operators found at $96$ monomials are gauged away at $119$. From the real Markov rung ($16$ monomials) the steps are $32$, $64$ and $119$, and the $64$-monomial step is about $(64/119)^3\approx16\%$ of the last. Both runs end with the same $\C(z)$-spans, all generators certified. \texttt{grow=False} restores the single rung.
+
+\subsection{Reusing work across rungs}
+Reused, from rung to rung and between searches and certificates: the gauge table (incremental, modulo $p$), the $\C(z)$-basis (\NN, Algorithm \emph{Offer}), the factorial tables, and the coset geometry, which the identity rows and the certificates now take from one cache keyed by the region's inequalities (\texttt{\_region\_geometry} calls \texttt{\_coset\_geometry}; a box's regions are mostly regions its certificates walk again). Not reused: the rows. It is tempting to start the null space of a larger box from the points $N$ kept by the smaller one, and it is wrong. An identity row is the value at $N$ of the region's polynomial $\Phi$, a valid condition because $\Phi$ vanishes on the whole affine span of a coset of $Q_{B,c}$ (Lemma~\ref{lem:valid}). The random points lie on that span but mostly outside $Q_{B,c}$, and in the larger box the regions, their present terms and their cosets change, so the old point is in general not on any coset of the new region. Only points of $Q_{B,c}$ carry rows that are series coefficients, $[z^N](L\varpiz)/C(N)$, valid in every larger box. The attempt was caught by the two-rung test: the reconstruction found no rational kernel after $64$ primes, because the stale rows had cut the true kernel down to a subspace of huge height. Had it not failed, the result would have been missing operators---an incomplete basis, which the targets of \NN{} would have reported---not a false one. It is not in the code.
+
+\subsection{Measured and not adopted}
+\emph{Vectorized rows.} A numpy version of the identity rows, vectorized over the labels of each region and the columns of each $z$-group and exact for $p<2^{31}$ (every product of residues below $2^{62}$), gives identical rows but is slower: $2.0$ against $0.8$--$0.95$\,s for $4166$ rows of the thin model's Graver box ($2499$ columns, $405$ regions). The rows are sparse---a region has few present terms---and FLINT takes Python integers, so the dense arrays and their conversion cost more than the loops they replace; numba could not be installed here and would not remove the conversion either. The cheaper lever is the prime: the same rows take $1.04$\,s modulo a $61$-bit prime and $0.87$\,s modulo a $31$-bit one. On the user's machine making rows was $3.5$ of the last null space's $18.4$\,s; elimination ($9.0$\,s) is the part that \texttt{threads} addresses.
+
+\emph{PyNormaliz (adopted in mm5).} The polyhedral part of a region---whether it has lattice points, the recession span $V$, and one base point per coset of $V\cap\Z^k$ that holds lattice points---was Fourier--Motzkin's alone. \texttt{tests/tests/test\_multimodular.py} recomputes it with Normaliz from the same inequalities: the module generators of the region's lattice points, and the recession rank. On the $606$ candidate regions of the thin model's Graver box, run on the user's machine, the two agreed on every region (recession rank, lattice points, number of cosets) and took $0.88$ against $0.07$\,s. The difference grows with the number $k$ of free coordinates:
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$k$ & regions & Fourier--Motzkin & Normaliz\\
+\midrule
+$1$ & $297$ & $0.018$\,s & $0.016$\,s\\
+$2$ & $216$ & $0.129$\,s & $0.028$\,s\\
+$3$ & $78$ & $0.332$\,s & $0.021$\,s\\
+$4$ & $14$ & $0.298$\,s & $0.008$\,s\\
+$5$ & $1$ & $0.105$\,s & $0.002$\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+Per region, Fourier--Motzkin grows by a factor of four to five with each free coordinate ($21$ and $105$\,ms at $k=4,5$), Normaliz stays at one or two milliseconds. The interior region has $k=h$ free coordinates, so this is the part of the geometry that would have dominated at larger $h$. The growth is not the doubly exponential worst case of Fourier--Motzkin elimination: on the $93$ regions with $k\ge3$ the largest intermediate system has $15$ inequalities ($12$--$14$ in the input), and elimination is $5\%$ of the time. Half of it ($48\%$) was the recession span, which the code of mm5 found by trying every $(k-1)$-subset of the $m$ inequalities as a ray ($\binom{m}{k-1}$ exact null spaces; $7102$ here), and $45\%$ was testing every integer point of a bounding box of the projected polytope ($12159$ points), all in Python fractions. Normaliz computes the cone by double description, which keeps only extreme rays, and the lattice points without scanning a box (project-and-lift, Hilbert bases), in C++ with machine integers.
+
+So Normaliz is now a backend, chosen by \texttt{set\_geometry(mode)}: \texttt{"auto"} (the default: Normaliz when PyNormaliz imports, else Fourier--Motzkin), \texttt{"normaliz"}, \texttt{"fm"}, or \texttt{"both"} (compute both, raise if they differ on any region, use Fourier--Motzkin's). From Normaliz the geometry is assembled as follows: $d$ is the recession rank; $W$ is a basis of the saturated lattice spanned by the recession cone's extreme rays; the base points are one module generator per class modulo $V\cap\Z^k$, where two lattice points lie in the same class exactly when the integer basis of $V^\perp$ takes the same values on them. Every lattice point of the region is a module generator plus an element of the recession monoid, which lies in $V\cap\Z^k$, so the module generators meet every coset that holds lattice points. If Normaliz's answer is not self-consistent---a generator not at level $1$ or outside the region, a ray outside the recession cone, rays whose rank is not the recession rank (checked for every $d$, $0$ and $k$ included), or an unexpected API---the region falls back to Fourier--Motzkin. One answer cannot be checked from inside the region: ``no lattice points''. A backend that wrongly returned nothing would make the region vacuous, and every operator would pass there. So that answer is confirmed by Fourier--Motzkin, which is cheap: infeasibility shows in the first elimination ($0.03$ of the $1.46$\,s Fourier--Motzkin spends on the thin model's Graver box).
+
+\emph{What this does to the proof.} A certificate checks $\Phi\equiv0$ on every coset that holds lattice points of the region. On a coset $b+\Lambda$ of positive dimension it checks that $\Phi(b+Wt)$ is the zero polynomial in $t$, that is, that $\Phi$ vanishes on the affine space $b+V$; this space is the same for every base point $b$ of the coset and every basis $W$ of $\Lambda$. On a bounded region ($d=0$) both backends list all its lattice points. So Normaliz's base points, different from Fourier--Motzkin's and in a different order, give a certificate with the same verdict on every region. It no longer reproduces \texttt{certify\_annihilation} region by region (the base points, and hence a failing certificate's witness, can differ), so that comparison runs with \texttt{"fm"}. The completeness of the list of cosets now rests on Normaliz, an established exact library, in place of our own Fourier--Motzkin code. \texttt{"both"} checks one against the other on every region it meets. The identity rows only need valid points, which any base point gives.
+
+\emph{Testing.} The mode is a module variable, and the worker processes of \texttt{certify\_fast} keep the value they were started with; the first version of the tests found this (a \texttt{"fm"} comparison ran on the other backend's base points in the workers), and \texttt{certify\_fast} now passes the mode with every job. Part~5 of \texttt{tests/test\_multimodular.py} runs the identity search and \texttt{certify\_fast}, on true and on false operators, under each mode, and needs PyNormaliz. Where PyNormaliz could not be installed it ran against a stand-in that returns one exact lattice point per coset; that tests the plumbing, not Normaliz, whose agreement with Fourier--Motzkin is the run on the user's machine above. A first stand-in searched for those points in a bounded window and returned nothing when it missed. Before the confirmation above, it made false operators pass: on the Mori rung of the five-ray model and $X_{30}$, $5$ of $10$ false variants were certified, each because the interior region (where $\Phi$ must vanish identically) was reported empty. With the confirmation, none are. A backend that returns some cosets of a region but not all cannot be caught from inside the region; that is what \texttt{"both"} is for, and what the completeness of module generators rules out for Normaliz itself.
+
+\emph{mm6: the fallback rewritten.} Neither cost is intrinsic to Fourier--Motzkin, so the fallback now avoids both, which keeps \texttt{"both"} affordable. The recession cone $C=\{v:Av\ge0\}$ is full-dimensional in the null space of its implicit equalities $E$, the rows with $a_i\cdot v=0$ on all of $C$: some $v^*\in C$ is positive on every other row, and $v^*+\varepsilon w\in C$ for every $w$ in that null space and small $\varepsilon$. So $\operatorname{span}C=\ker A_E$, and $E$ comes from feasibility tests: while a set $S$ of candidates remains, Fourier--Motzkin with back-substitution looks for $v\in C$ with $\sum_{i\in S}a_i\cdot v\ge1$; every row positive at $v$ leaves $S$, and if there is no such $v$ the rows left are $E$. That is at most one test per row, in practice a few. The base points come from project-and-lift: the range of $u_j$ is read off the projection onto $(u_0,\dots,u_j)$ at the values already chosen, so only integer points of successive projections are visited, in the lexicographic order of the old scan. Rows are primitive integer vectors, and every chain of eliminations applies Chernikov's rule: after $t$ eliminations a row combined from more than $t+1$ input rows is implied by the others and is dropped, which bounds the systems singly exponentially (a random $17\times6$ system ran out of memory without it). Duplicates and rows dominated by a parallel one are dropped too, but only when the kept row's history (its set of input rows) is contained in the dropped row's; pruning parallel rows regardless of history breaks the rule, and a random $4\times9$ support cone then came out feasible. The helpers live in \texttt{toricpf.ideal} (2026.10.21.6), whose \texttt{support\_dimension}, run for every candidate chart, used to try every $(h-1)$-subset of $\sim2h+5$ rows: the same dimension on $308$ charge matrices, $44$ times faster. On all $1499$ candidate regions of the Graver boxes of the five stored examples and $876$ regions of two products (up to $h=6$) the rewrite gives the same emptiness, the same $d$, the same cosets (compared through the Hermite normal form of a basis of $V^\perp\cap\Z^k$) and, for $d=0$, the same points in the same order. Certificates under \texttt{"fm"} still reproduce \texttt{certify\_annihilation} record by record (part~3 of the tests, and $20$ certificates of the thin model's operators and false variants, with $33$ regions of $d>0$ and several cosets).
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+regions of & number & mm5 & mm6 & one region at $k=h$\\
+\midrule
+the thin model's Graver box ($h=5$) & $606$ & $1.62$\,s & $0.25$\,s & $148\to3$\,ms\\
+$dP_7\times dP_7$, box $|a|\le2$ ($h=6$) & $665$ & $5.87$\,s & $0.40$\,s & $693\to4$\,ms\\
+\bottomrule
+\end{tabular}
+\end{center}
+The gain grows with $k$, from none at $k=1$ to more than a hundred times at $k=6$; per region the fallback is now in Normaliz's range of a few milliseconds, so \texttt{"both"} costs about twice Normaliz alone.
+
+\emph{A failure Normaliz cannot report (8 November 2026).} The checks above catch a wrong answer, not a crash. On one class of the $h^{1,1}=6$ scan (03744fab5620), twice at the same rung, libnormaliz failed an internal assertion (\texttt{pos < size()} in its \texttt{dynamic\_bitset.h}) during a certificate's coset geometry, and the process aborted (the second time, a segmentation fault); cysignals' signal handler replaced Python's, so no Python stack was printed. A C-level abort cannot be caught inside the process, so the worker is lost with its class. The scan's partial records keep the operators and the proof found before it, and \texttt{--geometry fm} computes the same cosets without Normaliz. Since mm6 the two backends cost about the same per region, so Fourier--Motzkin as the default would cost little; the rerun of that class with \texttt{fm} decides it.
+
+\emph{Condensing.} Two copies of the coset enumeration became one; the numpy rows and the warm start were removed again, and in mm5 the region index the warm start had needed went too. The module is $1910$ lines, of which the gauge table modulo $p$ is about $120$, the Normaliz backend about $120$ and the Fourier--Motzkin geometry $170$.
+
+\section{Since mm6: revisions 3.8 to 3.10}\label{sec:since}
+The sections above describe mm6. Six changes since then are defaults of \texttt{toricpf}'s release; each was checked against the path before it on the stored models and on $200$-class samples of the $h^{1,1}=5$ scan (the same answers and presentations), and each leaves the proofs of Sections~\ref{sec:certificates} and~\ref{sec:guarantees} as they are.
+\begin{enumerate}[nosep,label=(\arabic*)]
+\item \emph{Novelty-first reconstruction} (r3.8b; the default since r3.8b.3). The number of primes is set by the largest coefficients, which sit in the $\C(z)$-redundant kernel vectors. A null space that the first two primes do not settle keeps its vectors modulo $p_1p_2$; only the vectors that the $\C(z)$-basis keeps---the ones that will be certified---are reconstructed over $\Q$, and the others serve the gauge as residues and are dropped from the ideal at the end. On one $h=4$ class the closing null space went from $13$ primes to $6$; on the full $h^{1,1}=4$ pass the same answer and presentation in all $1177$ proven classes, $1.18\times$ less worker time.
+\item \emph{numpy identity rows} (r3.8c; a region at a time since r3.10d). The rows of Algorithm~\ref{alg:idkernel} for large batches are computed with numpy, entry for entry the same; since r3.10d a region's terms at once, from prefix products of one sequence per linear form ($2.6$--$8\times$ on the rows).
+\item \emph{Certificates by value} (r3.9a). A coset's polynomial $\Phi(b+Wt)$ is checked on the grid $\{0,\dots,D\}^d$ instead of being expanded: a polynomial of degree $\le D$ in each of $d$ variables that vanishes there is zero, so the certificate is the same; $\Phi$ is expanded only for full-dimensional regions. This is the fourth open point below, done; on the user's machine one class's certificates went from $789.6$ to $31.5$\,s.
+\item \emph{Batch ranks by FLINT} (r3.9b): the ranks modulo $p$ of the rank bound and of the counts, which need no pivots, by one \texttt{nmod\_mat} on the columns the vectors use.
+\item \emph{Confirmation by a product} (r3.9c; the default since r3.10c). Algorithm~\ref{alg:recon} confirms a candidate $X$ modulo a further prime $q$ by $S_qX\equiv0\pmod q$, one product, instead of comparing $X$ with the kept rows' kernel modulo $q$ in canonical form. It is equally strong: the kept rows are independent modulo $p_1$, hence over $\Q$, so $\ker_\Q S$ has dimension $n-\operatorname{rank}S$ exactly, and a wrong $X$ passes only if $q$ divides every entry of $S_qX$. Reconstruction $80.8\to42.0$\,s and $64.8\to30.8$\,s on two $h^{1,1}=5$ classes with two primes; \texttt{confirm="canonical"} keeps the old step.
+\item \emph{Incremental elimination across rungs} (r3.10a; cheaper in r3.10b; the default since r3.10f, after three $200$-class checks). Each identity-row null space continues the last one of its order: the tracker's blocks are replayed on the new columns (python-flint cannot slice or stack an \texttt{nmod\_mat}), points whose constant coordinate falls below the new $a^{\max}$ move to the region with it fixed and are checked exactly, rows are rescaled by the two normalisations and checked at two witnesses, newly gauged columns get unit rows. A fresh start is taken for a smaller box, a gauged column back, another first prime, a large step or a state over the memory bound. $-30\%$ and $-26\%$ on the two longest ladders of its benchmark.
+\end{enumerate}
+The Graver basis can come from 4ti2 (r3.9f, r3.10k) and the look-ahead of \texttt{toricpf.transversality} eliminates modulo $p$ with numpy, by panels or by FLINT (r3.10m); both are behind flags and outside this note.
+
+\section{The tail's linear algebra: one small prime, in floating point (revisions 3.11)}\label{sec:tail}
+The tail methods of \NN{} (the section \emph{The missing operators}; \texttt{pf\_algorithm.tex}, Levels~13--20) decide where to search, not what is proved: an operator they point to is found by the exact search of the sections above and certified. Their linear algebra is therefore done modulo one prime, $p=2^{21}-9$, at random points, in \texttt{toricpf.transversality}, with errors that can only make a search longer:
+\begin{itemize}[nosep]
+\item the Yukawa line $[K]$ at a point, the kernel of the (T1) conditions of the found operators, and (T2) on that kernel where it is not a line;
+\item a gate: the space $V(M)$ of symbols on a monomial set $M$ that satisfy (T1) at every point, as the kernel of (T1) rows at random points, and whether it holds a symbol outside the span of the found ones, tested at a fresh point;
+\item the degree bounds, the plane staircases and the triples: the same kernels on curves and coordinate subspaces.
+\end{itemize}
+Fewer or special points impose fewer conditions, so a computed $V(M)$ contains the true one, and a gate can pass wrongly (the exact search then finds nothing) but fails wrongly only if its test point lies on a hypersurface, with probability at most its degree over $p$ (Lemma~\ref{lem:semi}; \cite{schwartz,zippel}).
+
+\paragraph{Exact arithmetic in floating point.} Residues are kept as floating-point integers of absolute value below $p<2^{21}$, so a product is below $2^{42}$ and a sum of at most $2048$ products below $2^{53}$: every partial sum is an exactly representable integer, and matrix products go to BLAS in \texttt{float64} with no rounding at all. A sum is reduced by $x-\operatorname{rint}(x/p)\,p$: the quotient is computed with an error far below $1/2$, so the result is an exact integer congruent to $x$, in $[-(p+1)/2,(p+1)/2]$ unless $x/p$ is within $2^{-22}$ of a half-integer, where either choice is still below $p$ in absolute value. Residues below $2^{24}$ are exact in \texttt{float32}, which halves the memory of stored rows and kernel blocks (r3.11.24, r3.11.31); products and sums stay in \texttt{float64}. Integer types would not help: \texttt{int32} takes the same four bytes as \texttt{float32}, and numpy multiplies integer matrices without BLAS, $43$ times slower than \texttt{float64} at $n=1024$ ($4.1$ against $0.095$\,s). The modular arithmetic that a proof uses (FLINT's \texttt{nmod\_mat} at $61$-bit primes, Section~\ref{sec:modp}) is unchanged.
+
+\paragraph{The gates' elimination.}
+\begin{itemize}[nosep]
+\item \emph{Batches and a stopping rule} (r3.11.19). $[K]$ is computed at many points at once: random combinations of the rows give square systems, solved by diagonal blocks, and each answer is checked against all the rows; a point the batch cannot decide is done alone. A gate adds points in batches until, with more rows than unknowns, two batches in a row add no rank. At $h=7$ a point costs $2$--$4$\,ms where (T1) fixes the line and $8$--$11$\,ms where (T2) does.
+\item \emph{Right-looking elimination} (r3.11.21, \texttt{backend="lu"}). All but the last two batches are eliminated at once: a panel's pivots from a sample of the rows below that are nonzero on it, a second pass for what the sample missed, and updates of the rows below only, about $n^3/3$ multiply-adds against about $n^3$ for the incremental echelon form; the kernel by back substitution, and the last batches shrink it as before. The points, the row space and the kernel basis are the same, bit for bit. On $192$ and $432$ monomials ($h=7$) the elimination took $6.8$ and $54.4$\,s instead of $14.8$ and $117.7$.
+\item \emph{(T1) at the nodes of a grid} (r3.11.27, \texttt{"grid"}; \texttt{"grid-flint"}, r3.11.30, hands the same rows to FLINT). A polynomial on a box $\prod_i[0,d_i]$ is fixed by its values on a grid of $\prod_i(d_i+1)$ random nodes, and (T1) at a node puts the value in $\ker A(g)$, of dimension $\binom{h+1}2-h$. So the unknowns are coordinates in these kernels ($21$ against $28$ a monomial at $h=7$), the other points give rows through tensor Lagrange weights, and the coefficients come back by inverse Vandermonde matrices, one axis at a time: about $(3/4)^3$ of the elimination and $(3/4)^2$ of the memory.
+\item \emph{(T1) on the slices of the grid} (r3.11.31, \texttt{"slices"}). The kernels are built a dimension at a time, each slice's from the Lagrange combinations of the kernels of the slices one dimension lower inside it (\NN, Lemma \emph{slices}). Each level is exact for the projection of the boxes that hold a new direction, so a slice whose kernel holds none stops the gate. On a $1296$-monomial box at $h=7$ the kernel has $13.5,10.3,7.9,7.0,5.5,4.0$ dimensions a node on the slices of dimension $1$ to $6$, so the last elimination has $5180$ unknowns instead of $27216$: $71$\,s and $2.15$\,GB against $593$\,s and $2.96$\,GB of rows with the grid. Failing gates usually stop on a slice in a second or two.
+\end{itemize}
+
+\section{Status}\label{sec:status}
+\begin{center}
+\small
+\begin{tabular}{@{}p{8.6cm}p{2.6cm}p{3.4cm}@{}}
+\toprule
+statement & status & where\\
+\midrule
+$c(n)\bmod p$ from factorial tables, nonzero on the support & proved & Lemma~\ref{lem:cmodp}\\
+rank mod $p\le$ rank over $\Q$; kernel dimension mod $p\ge$ over $\Q$ & proved & Lemma~\ref{lem:semi}\\
+canonical forms reduce correctly at good primes; bad primes show a later pattern & proved & Lemma~\ref{lem:reduction}, Cor.~\ref{cor:good}\\
+kept rows are independent over $\Q$; their kernel contains the true one & proved & Lemma~\ref{lem:tracker}\\
+uniqueness of rational reconstruction & cited & Lemma~\ref{lem:ratrec}\\
+annihilators in a box $\iff$ region identities, linear in the operator & proved & Theorem~\ref{thm:identity}\\
+identity rows are valid conditions & proved & Lemma~\ref{lem:valid}\\
+the sketch drops only dependent rows & probabilistic, $p^{-4}$ per row & Lemma~\ref{lem:sketch}\\
+random rows close a coset & probabilistic, bound $2bD/p$ & Prop.~\ref{prop:random}\\
+series-free kernel $=A_V$ & probabilistic; $\supseteq$ always & Theorem~\ref{thm:sfk}\\
+output of \emph{SearchCertified} proven, as before & proved & Theorem~\ref{thm:main}\\
+\texttt{certify\_fast} gives the certificate of \texttt{certify\_annihilation}, in exact arithmetic & proved & Lemma~\ref{lem:subst}, Section~\ref{sec:certificates}\\
+chunked rows, pool thresholds and the memory cap leave every kernel unchanged & proved (same rows, same order) & Section~\ref{sec:scaling}\\
+gauge table mod $p$: never loses an annihilator; exact pivots at a good prime & proved & Lemma~\ref{lem:gauge}\\
+a dropped new operator is in the span of products & probabilistic, two primes & Algorithm~\ref{alg:gauge}\\
+rows of a smaller box reused in a larger one & \textbf{false} in general (removed) & Section~\ref{sec:mm4}\\
+Normaliz's module generators meet every coset with lattice points; any base point gives the same verdict & proved (given Normaliz) & Section~\ref{sec:mm4}\\
+\texttt{float64} arithmetic modulo $p<2^{21}$, sums of at most $2048$ products, is exact; \texttt{float32} storage of residues is exact & proved & Section~\ref{sec:tail}\\
+a gate's $V(M)$ from random points contains the true one; its test errs only on a hypersurface & proved; one-sided & Section~\ref{sec:tail}\\
+\texttt{lu}, \texttt{grid}, \texttt{slices} give the kernel of the same conditions & proved & Section~\ref{sec:tail}, \NN{} (Lemma \emph{slices})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Open points}
+\begin{enumerate}[nosep]
+\item Run the whole ladder of \texttt{solve} with identity rows on the models of \NN{} with python-flint and record times against the existing path (the notebook has the cells).
+\item For large Graver and box rungs the number of regions grows like $\prod_i(1+a^{\max}_i)$; a decomposition by the exponents actually present (rather than by the box $a\le a^{\max}$) would be smaller, and lazy regions (Section~\ref{sec:scaling}) would avoid most of them.
+\item Measure \texttt{prime\_bits} $31$ and $26$ against $61$, and \texttt{threads}, with python-flint (the notebook's grid).
+\item The interior region of a certificate is now its largest piece. It could be proven by evaluation instead of expansion: $\Phi$ of degree $\le D$ in $k$ variables vanishes iff it vanishes on the $\binom{D+k}{k}$ points $\{t\ge0,|t|\le D\}$, and modulo primes whose product exceeds a bound on its coefficients (from $\lVert fg\rVert_1\le\lVert f\rVert_1\lVert g\rVert_1$) the evaluations are word operations. Still a proof; not implemented.
+\item The further primes of a reconstruction could be started while $p_1$ is still eliminating (each following the kept rows as they are decided), so that $p_1$ and the confirming prime overlap.
+\end{enumerate}
+
+\section{The code}\label{sec:code}
+{\sloppy
+\begin{description}[nosep]
+\item[\texttt{toricpf/multimodular.py}] the path: \texttt{MMConfig} (\texttt{rows}, \texttt{workers}, \texttt{threads}, \texttt{prime\_bits}, \texttt{recon\_batch}, \texttt{primes}, \texttt{fast\_certify}; \texttt{chunk}, \texttt{step}, \texttt{max\_primes}, \texttt{batch}, \texttt{seed}; statistics in \texttt{last}, \texttt{history}, \texttt{total}), \texttt{enable}/\texttt{disable} (make it the default of every \texttt{PFIdeal}, so \texttt{solve} uses it), \texttt{install} (done on import; again after reloading \texttt{toricpf.ideal}), \texttt{default\_primes}, \texttt{certify\_fast}; the sizes \texttt{\_CHUNK\_ENTRIES}, \texttt{\_ROWS\_PAR\_ENTRIES}, \texttt{\_CERT\_PAR\_WORK} of Section~\ref{sec:scaling}. It wraps \texttt{PFIdeal.\_\_init\_\_}, \texttt{\_kernel}, \texttt{deepen\_search}, \texttt{change\_chart} and \texttt{certify}, and for a \texttt{GLSMPeriod} the support layers and \texttt{ensure} of the period view; \texttt{toricpf/ideal.py} itself is unchanged.
+\item[\texttt{tests/test\_multimodular.py}] the existing path against both new ones on the stored examples, the settings, the mm3 sizes at their extremes, and \texttt{certify\_fast} against \texttt{certify\_annihilation}; every line must say SAME.
+\end{description}
+}
+
+\subsection*{Recipe}
+\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Python]
+import toricpf.ideal as pf, toricpf.driver as pfp, toricpf.multimodular as mm
+
+# one ideal
+I = pf.PFIdeal.from_charges(Q, mori_rays=rays, method="multimodular", rows="identity")
+I.seed_gkz(relations=rays, check_contained=False)
+I.search_certified(2, I.mori_monomials(rays))
+print(I.mm.last)        # rows made / kept, cosets or depth, primes used, seconds by phase
+
+# everything, solve() included
+mm.enable(rows="identity", workers="auto", threads="auto", prime_bits=61)
+J = pfp.solve(points=POINTS)
+mm.disable()
+print(J.mm.total)       # null spaces and certificates of the whole solve
+\end{lstlisting}\end{minipage}
+
+\begin{thebibliography}{9}
+\bibitem[N]{note} \emph{Picard--Fuchs ideals of toric hypersurface Calabi--Yau threefolds from the fundamental period}, working notes, October--November 2026 (version 3.8), \texttt{pf\_note.tex}.
+\bibitem{vzgg} J.~von zur Gathen, J.~Gerhard, \emph{Modern Computer Algebra}, 3rd ed., Cambridge University Press, 2013, \S5.4 (Chinese remaindering) and \S5.10 (rational reconstruction).
+\bibitem{wang} P.~S.~Wang, M.~J.~T.~Guy, J.~H.~Davenport, \emph{P-adic reconstruction of rational numbers}, ACM SIGSAM Bulletin 16 (1982).
+\bibitem{arnold} E.~A.~Arnold, \emph{Modular algorithms for computing Gröbner bases}, J. Symbolic Comput. 35 (2003) --- lucky and unlucky primes.
+\bibitem{schwartz} J.~T.~Schwartz, \emph{Fast probabilistic algorithms for verification of polynomial identities}, J. ACM 27 (1980).
+\bibitem{zippel} R.~Zippel, \emph{Probabilistic algorithms for sparse polynomials}, EUROSAM 1979, LNCS 72.
+\bibitem{hkty} S.~Hosono, A.~Klemm, S.~Theisen, S.-T.~Yau, \emph{Mirror symmetry, mirror map and applications to Calabi--Yau hypersurfaces}, Comm. Math. Phys. 167 (1995).
+\bibitem{flint} The FLINT team, \emph{FLINT: Fast Library for Number Theory}, and python-flint.
+\end{thebibliography}
+\end{document}

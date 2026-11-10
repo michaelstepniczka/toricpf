@@ -1,0 +1,44 @@
+name: slow
+
+# The long tests, the notebooks and macOS: weekly, and by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  slow-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[test,all]"
+      - run: pytest --runslow -m slow --timeout=7200 --durations=0
+
+  notebooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[test,all]" ipykernel
+      - run: pytest --nbmake --nbmake-timeout=7200 examples/
+
+  # The fast tests on macOS (spawn start method, the macOS python-flint wheels).  Hosted
+  # macOS runners are sometimes unavailable, so this job never turns the run red.
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[test]"
+      - run: pytest --timeout=1800

@@ -1,0 +1,516 @@
+"""_common.py -- what the scripts in this folder share: paths, the import of the PF modules,
+reading the polytope lists, atomic writes, and the append-only ledger.
+
+The scripts are meant to be run from this folder (`./generate_pf ...` changes into it), but
+every path here is resolved from this file, so they work from anywhere.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import os
+import platform
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+REPO = SCRIPTS.parent
+DATA = REPO / "data"
+OUTPUTS = REPO / "outputs"
+
+
+# ---------------------------------------------------------------- the PF modules
+
+ROLES = ("pf_ideal", "pf_ideal_polytope", "pf_multimodular")
+_SKIP = ("__main__", "conftest", "tests", "test")
+
+
+def _package_modules(package: str):
+    """(the module that defines PFIdeal, the one that defines solve(points=, charges=, mori_rays=),
+    the one that defines certify_fast or None) among the modules of the package, whatever the
+    package calls them."""
+    import inspect
+    import pkgutil
+    pkg = importlib.import_module(package)
+    mods, failed = [pkg], []
+    for info in pkgutil.walk_packages(getattr(pkg, "__path__", []), package + ".",
+                                      onerror=lambda name: None):
+        parts = info.name.split(".")[1:]
+        if any(q in _SKIP or q.startswith("test_") for q in parts):
+            continue
+        try:
+            mods.append(importlib.import_module(info.name))
+        except Exception as e:           # noqa: BLE001 -- an optional dependency, say
+            failed.append(f"{info.name} ({type(e).__name__}: {e})")
+
+    def home(name, test=lambda obj: True):
+        for m in mods:
+            obj = getattr(m, name, None)
+            if obj is not None and getattr(obj, "__module__", None) == m.__name__ and test(obj):
+                return m
+        return None
+
+    def is_solve(f):
+        try:
+            return {"points", "charges", "mori_rays"} <= set(inspect.signature(f).parameters)
+        except (TypeError, ValueError):
+            return False
+
+    found = home("PFIdeal"), home("solve", is_solve), home("certify_fast")
+    if found[0] is None or found[1] is None:
+        raise ImportError(f"no module of the package {package} defines PFIdeal and solve(points=, "
+                          f"charges=, mori_rays=); its modules: {', '.join(m.__name__ for m in mods)}"
+                          + (f"; failed to import: {'; '.join(failed)}" if failed else ""))
+    return found
+
+
+def import_pf():
+    """(pf_ideal, pf_ideal_polytope, pf_multimodular or None), by role: the module that defines
+    PFIdeal, the one that defines solve(), and the one that defines certify_fast (the
+    multimodular path).  Looked for in this order:
+      * TORICPF_MODULES="a,b,c" names them (c may be left out);
+      * the package toricpf, whatever it calls its modules: the one in REPO/src first, the
+        checkout these scripts belong to (so the scripts of a git worktree run the worktree's
+        code, not the installed package of the main checkout), else the installed one;
+      * the loose files pf_ideal.py, pf_ideal_polytope.py, pf_multimodular.py in REPO/src or REPO."""
+    src = REPO / "src"
+    if (src / "toricpf").is_dir():
+        if str(src) in sys.path:
+            sys.path.remove(str(src))
+        sys.path.insert(0, str(src))
+    for p in (src, REPO):
+        if p.is_dir() and str(p) not in sys.path:
+            sys.path.append(str(p))
+    names = [s.strip() for s in os.environ.get("TORICPF_MODULES", "").split(",") if s.strip()]
+    if names:
+        mods = [importlib.import_module(n) for n in names[:3]]
+        return tuple(mods + [None] * (3 - len(mods)))
+    try:
+        return _package_modules("toricpf")
+    except ModuleNotFoundError as e:
+        if e.name != "toricpf":
+            raise
+    try:
+        pf, pfp = importlib.import_module("pf_ideal"), importlib.import_module("pf_ideal_polytope")
+    except ModuleNotFoundError as e:
+        if e.name not in ("pf_ideal", "pf_ideal_polytope"):
+            raise                                    # e.g. flint missing: say so
+        raise ModuleNotFoundError(f"cannot find the Picard-Fuchs code: no package toricpf, and no "
+                                  f"{e.name}.py in {REPO / 'src'} or {REPO}", name=e.name) from e
+    try:
+        mm = importlib.import_module("pf_multimodular")
+    except ModuleNotFoundError as e:
+        if e.name != "pf_multimodular":
+            raise
+        mm = None
+    return pf, pfp, mm
+
+
+def environment(mods=None) -> dict:
+    """Versions and machine, recorded with every result."""
+    out = {"python": platform.python_version(), "platform": platform.platform(),
+           "host": socket.gethostname()}
+    for name in ("flint", "cytools"):
+        try:
+            out[name] = getattr(importlib.import_module(name), "__version__", "?")
+        except ImportError:
+            out[name] = None
+    for role, m in zip(ROLES, mods or ()):          # versions by role, whatever the names
+        out[role] = None if m is None else getattr(m, "__version__", "?")
+        if m is not None and m.__name__ != role:
+            out.setdefault("modules", {})[role] = m.__name__
+            top = sys.modules.get(m.__name__.split(".")[0])
+            if top is not None and top is not m and hasattr(top, "__version__"):
+                out[top.__name__] = top.__version__
+    try:
+        r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
+                           capture_output=True, text=True, timeout=5)
+        out["git"] = r.stdout.strip() or None
+        # the commit does not identify the code when the tree has uncommitted changes (the
+        # r3.5 and r3.6 records both say 370bcd7 / 0.1.1.dev4): say so, and hash the source
+        # files actually imported, which does
+        r = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "src"],
+                           capture_output=True, text=True, timeout=5)
+        out["git_dirty"] = bool(r.stdout.strip()) if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        out["git"] = None
+    files = sorted({f for m in (mods or ()) if m is not None
+                    for f in [getattr(m, "__file__", None)] if f})
+    if files:
+        h = hashlib.sha1()
+        for f in files:
+            try:
+                h.update(Path(f).read_bytes())
+            except OSError:
+                h.update(f.encode())
+        out["src_sha"] = h.hexdigest()[:12]
+    return out
+
+
+def derived_environment(mods, script, source=None) -> dict:
+    """The environment of a run that starts from another record's operators (a targeted solve
+    with known_ops): this run's code and machine, the script, and the commit that found the
+    known operators as known_ops_from.  Until 4 Nov such scripts copied the input record's
+    environment, so their records named the code that found the known operators (b0c4c97 on the
+    h11 = 5 proofs of 3 Nov) rather than the code that ran."""
+    out = dict(environment(mods), script=script)
+    out["known_ops_from"] = ((source or {}).get("environment") or {}).get("git")
+    return out
+
+
+# ---------------------------------------------------------------- polytope lists
+
+def polys_file(n: int, data_dir=DATA) -> Path:
+    """data_dir/polys{n}, or polys{n}.txt (what fetch_ks.py writes)."""
+    for name in (f"polys{n}", f"polys{n}.txt"):
+        p = Path(data_dir) / name
+        if p.is_file():
+            return p
+    raise FileNotFoundError(f"no polys{n} or polys{n}.txt in {Path(data_dir).resolve()} "
+                            f"(fetch_ks.py writes them)")
+
+
+def _value(s: str):
+    if s in ("True", "False"):
+        return s == "True"
+    try:
+        return int(s)
+    except ValueError:
+        return s
+
+
+FORMATS = """the formats read:
+  * fetch_ks.py's blocks: a line '# h11=4 h21=52 ... favorable=True index=17', then one
+    vertex per line (integers separated by spaces);
+  * PALP / Kreuzer-Skarke: a line '4 5  M:6 5 N:126 5 H:1,101 [-200]', then the matrix, one
+    line per coordinate (or one per vertex);
+  * vertex lists in brackets, one polytope per line, or several per line, or one list of
+    polytopes for the whole file: JSON, Python lists or tuples, numpy's repr or str
+    (array([...]), np.int64(1), with or without commas)."""
+
+_PALP_HEADER = re.compile(r"^\s*(\d+)\s+(\d+)\b.*\b[MN]:")
+_TOKEN = re.compile(r"(?P<call>[A-Za-z_][\w.]*\s*\()|(?P<name>[A-Za-z_][\w.]*)"
+                    r"|(?P<num>[-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)|(?P<open>[\[(])|(?P<close>[\])])")
+
+
+def _int(s: str) -> int:
+    if re.fullmatch(r"[-+]?\d+", s):
+        return int(s)
+    x = float(s)
+    if x != int(x):
+        raise ValueError(f"vertex coordinate {s} is not an integer")
+    return int(x)
+
+
+def _nested(text: str) -> list:
+    """The bracketed lists in `text` as nested Python lists of ints, whatever the punctuation:
+    '[ ]' and '( )' make lists, 'name(' ... ')' (array(, np.int64() is transparent, names and
+    everything else are skipped."""
+    text = re.sub(r"dtype\s*=\s*[\w.]+", " ", text)
+    top, stack = [], []                        # stack entries: a list, or None for 'name('
+    for m in _TOKEN.finditer(text):
+        kind, tok = m.lastgroup, m.group()
+        if kind == "call":
+            stack.append(None)
+        elif kind == "open":
+            stack.append([])
+        elif kind == "close":
+            if not stack:
+                raise ValueError(f"unbalanced {tok!r} at character {m.start()}")
+            done = stack.pop()
+            if done is not None:
+                parent = next((s for s in reversed(stack) if s is not None), None)
+                (parent if parent is not None else top).append(done)
+        elif kind == "num":
+            parent = next((s for s in reversed(stack) if s is not None), None)
+            if parent is not None:                  # numbers outside brackets: not vertices
+                parent.append(_int(tok))
+    if any(s is not None for s in stack):
+        raise ValueError("unbalanced brackets: the file ends inside a list")
+    return top
+
+
+def _vertex_matrices(x):
+    """The integer matrices (lists of equally long integer lists) in a nested list, in order;
+    a matrix with 4 rows of another length is read as columns of vertices."""
+    if (isinstance(x, list) and len(x) >= 2 and all(isinstance(r, list) and r and
+                                                     all(isinstance(v, int) for v in r) for r in x)
+            and len({len(r) for r in x}) == 1):
+        if len(x[0]) != 4 and len(x) == 4:
+            x = [list(c) for c in zip(*x)]
+        yield [tuple(v) for v in x]
+    elif isinstance(x, list):
+        for y in x:
+            yield from _vertex_matrices(y)
+
+
+def _read_blocks(path, lines):
+    meta, verts, count = None, [], 0
+    for no, ln in lines:
+        if ln.startswith("#"):
+            if meta is not None:
+                yield meta, verts
+            count += 1
+            meta = {"index": count}
+            meta.update({k: _value(v) for k, v in
+                         (kv.split("=", 1) for kv in ln[1:].split() if "=" in kv)})
+            verts = []
+        else:
+            try:
+                verts.append(tuple(int(x) for x in ln.split()))
+            except ValueError:
+                raise ValueError(f"{path}, line {no}: {ln[:100]!r} is not a vertex (integers "
+                                 f"separated by spaces); {FORMATS}") from None
+    if meta is not None:
+        yield meta, verts
+
+
+def _read_palp(path, lines):
+    i, count = 0, 0
+    while i < len(lines):
+        no, head = lines[i]
+        m = _PALP_HEADER.match(head)
+        if not m:
+            raise ValueError(f"{path}, line {no}: expected a PALP header like '4 5  M:... N:...', "
+                             f"found {head[:100]!r}")
+        r, c = int(m.group(1)), int(m.group(2))
+        rows = [[int(x) for x in ln.split()] for _, ln in lines[i + 1:i + 1 + r]]
+        if len(rows) != r or any(len(row) != c for row in rows):
+            raise ValueError(f"{path}, line {no}: the header promises {r} lines of {c} integers")
+        verts = rows if c == 4 and r != 4 else [list(col) for col in zip(*rows)]
+        count += 1
+        yield {"index": count, "header": head}, [tuple(v) for v in verts]
+        i += 1 + r
+
+
+def read_polys(path):
+    """Yield (meta, vertices) for each polytope in a list, in any of FORMATS.  meta always has
+    'index' (fetch_ks.py's, else the 1-based position in the file); fetch_ks.py's other fields
+    (h21, favorable, ...) are kept, converted to int / bool where they look like one.  Without
+    a 'favorable' field, glsm_classes.py asks CYTools."""
+    text = Path(path).read_text()
+    lines = [(no, ln.strip()) for no, ln in enumerate(text.splitlines(), 1) if ln.strip()]
+    if not lines:
+        return
+    body = [(no, ln) for no, ln in lines if not ln.startswith("#")]
+    if body and _PALP_HEADER.match(body[0][1]):
+        yield from _read_palp(path, body)
+    elif any(ch in ln for _, ln in body for ch in "[("):
+        try:
+            mats = list(_vertex_matrices(_nested("\n".join(ln for _, ln in body))))
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}; {FORMATS}") from None
+        if not mats:
+            raise ValueError(f"{path}: no vertex lists found; the first line is "
+                             f"{body[0][1][:100]!r}; {FORMATS}")
+        for i, verts in enumerate(mats, 1):
+            yield {"index": i}, verts
+    else:
+        yield from _read_blocks(path, lines)
+
+
+def file_fingerprint(path) -> dict:
+    p = Path(path)
+    st = p.stat()
+    return {"path": str(p.resolve()), "size": st.st_size,
+            "sha1": hashlib.sha1(p.read_bytes()).hexdigest()}
+
+
+# ---------------------------------------------------------------- GLSM ids
+
+def glsm_id(glsm) -> str:
+    """A short stable name for a canonical GLSM (12 hex digits of its sha1)."""
+    s = json.dumps([[int(x) for x in row] for row in glsm], separators=(",", ":"))
+    return hashlib.sha1(s.encode()).hexdigest()[:12]
+
+
+def h11_dir(n: int, out_dir=OUTPUTS) -> Path:
+    d = Path(out_dir) / f"h11_{n}"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ---------------------------------------------------------------- safe writing
+
+def atomic_write(path, data) -> Path:
+    """Write the whole file or nothing: a temporary file in the same folder, fsync, rename."""
+    path = Path(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "wb" if isinstance(data, bytes) else "w") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    return path
+
+
+def write_json(path, obj) -> Path:
+    return atomic_write(path, json.dumps(obj, indent=1, default=str) + "\n")
+
+
+def read_jsonl(path) -> list:
+    """The records of a JSON-lines file; a line that does not parse (a write cut short when a
+    run was killed) is skipped."""
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+    return out
+
+
+def last_records(paths) -> dict:
+    """{glsm_id: the most recent record of that class} over several ledgers: the latest
+    'finished_ts' wins, and within one file a later line wins over an earlier one."""
+    out = {}
+    for p in paths:
+        for r in read_jsonl(p):
+            k = r.get("glsm_id")
+            old = out.get(k)
+            if old is None or float(r.get("finished_ts") or 0) >= float(old.get("finished_ts") or 0):
+                out[k] = r
+    return out
+
+
+def cz_target(h: int, k: int) -> int:
+    """The number of C(z)-independent directions of I_PF of order <= k (Theorem 'cz'): C(h+k, k)
+    minus the dimension of the quotient through order k (1, h+1, 2h+1, then 2h+2)."""
+    from math import comb
+    return comb(h + k, k) - (1, h + 1, 2 * h + 1, 2 * h + 2)[min(k, 3)]
+
+
+def proof_problems(r: dict, soft: bool = False) -> list:
+    """r3.11.76 (M1 and M2 of the reviews of 10 Nov): why a record that says "proven" cannot be
+    trusted, as phrases; [] for a sound one and for any record that is not proven.
+    - it became proven from its checkpoint after an error (M1, generate_pf.py before r3.11.76);
+    - its rank bound is below 2h+2, or an order holds more operators than the target of
+      Theorem 'cz', or its target is not the theorem's (M2: a false operator, or the
+      hypotheses failing -- solve() stops on these since r3.11.76);
+    - operators it lists were not certified.
+    With soft=True also a rank certificate on the filled filtration other than 2h+2 (usually a
+    point where the symbol ranks drop: rerun)."""
+    if r.get("status") != "proven":
+        return []
+    out = []
+    if (r.get("partial") or {}).get("killed") == "error":
+        out.append("proven from a checkpoint after an error (M1)")
+    h = r.get("h11")
+    if isinstance(h, int) and h >= 2:
+        rb = r.get("rank_bound")
+        if isinstance(rb, int) and rb < 2 * h + 2:
+            out.append(f"rank bound {rb} < 2h+2 = {2 * h + 2} (M2)")
+        for k, v in (r.get("dims") or {}).items():
+            try:
+                k, found, target = int(k), int(v[0]), int(v[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if found > target or target != cz_target(h, k):
+                out.append(f"S_{k} {found}/{target}, Theorem 'cz' says {cz_target(h, k)} (M2)")
+    if (r.get("not_certified") or 0) > 0:
+        out.append(f"{r['not_certified']} operators not certified")
+    if soft and r.get("confirm_mismatch") is not None:
+        out.append(f"rank certificate {r['confirm_mismatch']} on the filled filtration")
+    return out
+
+
+def code_version(rec: dict) -> str:
+    """A label for the code that wrote a record: its commit, '+dirty' when the source tree had
+    uncommitted changes, and the hash of the source files the worker imported (records from
+    r3.7 on).  Older records carry the commit only, which did not identify the code: the r3.5
+    and r3.6 scans both say 370bcd7, run on uncommitted trees."""
+    env = rec.get("environment") or {}
+    git = env.get("git") or "?"
+    if env.get("src_sha"):
+        return f"{git}{'+dirty' if env.get('git_dirty') else ''} src {env['src_sha']}"
+    return f"{git} (no source hash: before r3.7)"
+
+
+class Ledger:
+    """An append-only JSON-lines file with one writer.
+
+    The writer holds an exclusive lock (fcntl.flock on '<file>.lock') for as long as it is
+    open, so a second run on the same file stops instead of interleaving lines.  Each record
+    is one line, written with a single write, flushed and fsynced; a line cut short by a kill
+    is removed when the ledger is next opened.  Several processes therefore never write one
+    file: the workers send their records to the one process that owns the ledger."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._lock = self._f = None
+
+    def __enter__(self):
+        self._lock = open(self.path.with_name(self.path.name + ".lock"), "w")
+        try:
+            import fcntl
+            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except ImportError:                                  # not on macOS / Linux
+            pass
+        except OSError:
+            self._lock.close()
+            raise SystemExit(f"{self.path} is being written by another run (its lock is held)")
+        self._repair()
+        self._f = open(self.path, "a", encoding="utf-8")
+        return self
+
+    def _repair(self):
+        if not self.path.exists() or self.path.stat().st_size == 0:
+            return
+        with open(self.path, "rb+") as f:
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) == b"\n":
+                return
+            f.seek(0)
+            data = f.read()
+            cut = data.rfind(b"\n") + 1
+            f.truncate(cut)
+        print(f"{self.path.name}: removed an incomplete last line ({len(data) - cut} bytes)")
+
+    def append(self, rec: dict):
+        self._f.write(json.dumps(rec, separators=(",", ":"), default=str) + "\n")
+        self._f.flush()
+        os.fsync(self._f.fileno())
+
+    def __exit__(self, *exc):
+        if self._f:
+            self._f.close()
+        if self._lock:
+            self._lock.close()                               # releases the flock
+        return False
+
+
+def now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+# ---------------------------------------------------------------- signals
+
+def stop_on_signals():
+    """Make kill (TERM) and a closed terminal (HUP) act like Ctrl-C: raise KeyboardInterrupt
+    in the main thread, so that worker processes are stopped and files closed.  A signal that
+    is already ignored stays ignored, so a run started with nohup survives a closed terminal."""
+    import signal
+
+    def _raise(signum, frame):
+        raise KeyboardInterrupt
+    for name in ("SIGTERM", "SIGHUP"):
+        s = getattr(signal, name, None)
+        if s is not None and signal.getsignal(s) != signal.SIG_IGN:
+            signal.signal(s, _raise)
+
+
+def ignore_signals():
+    """In a worker process: leave Ctrl-C and a closed terminal to the parent, which stops the
+    workers itself (a worker killed by the signal would be recorded as crashed)."""
+    import signal
+    for name in ("SIGINT", "SIGHUP"):
+        s = getattr(signal, name, None)
+        if s is not None:
+            signal.signal(s, signal.SIG_IGN)

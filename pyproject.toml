@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "toricpf"
+dynamic = ["version"]
+description = "Picard-Fuchs ideals of toric hypersurface Calabi-Yau threefolds about MUM, from the fundamental period, with proofs of annihilation and completeness"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"            # int.bit_count(); python-flint wheels: 0.8 for 3.11-3.14, 0.9 also 3.10
+# authors = [{ name = "...", email = "..." }]
+keywords = ["Calabi-Yau", "Picard-Fuchs", "mirror symmetry", "GKZ", "D-modules", "toric geometry"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Programming Language :: Python :: 3",
+]
+dependencies = ["python-flint>=0.8"]      # 0.8.0 is the newest on conda-forge; CI tests 0.8.0 and the newest
+
+[project.optional-dependencies]
+cytools = ["cytools>=1.4"]                # polytopes in (solve(points=...)); brings its own dependencies
+normaliz = ["pynormaliz>=2.21"]           # the multimodular backend's region geometry; Linux/macOS wheels
+display = ["sympy>=1.12"]                 # factored printing of operators
+test = ["pytest>=8", "pytest-timeout", "nbmake"]
+all = ["toricpf[cytools,normaliz,display]"]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+fallback_version = "0.0.0"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/toricpf/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toricpf"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]                 # the checkout's own src first, whatever toricpf is installed
+addopts = "-ra --strict-markers"
+markers = [
+  "slow: long runs (THIN5, X30, five-ray, h11 = 5 searches); skipped unless --runslow",
+  "cytools: needs CYTools (skips itself without it)",
+  "normaliz: needs PyNormaliz (skips itself without it)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+extend-exclude = ["papers", "docs", "*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]     # pyflakes and syntax: real errors only
+ignore = ["E741", "E731"]            # l for charge vectors is the notation of the notes
+
+[tool.ruff.lint.per-file-ignores]
+"src/toricpf/driver.py" = ["F401"]          # re-exports for scripts and notebooks
+"src/toricpf/multimodular.py" = ["F401"]
