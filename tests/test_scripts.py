@@ -100,6 +100,40 @@ def test_compare_fingerprint_after_a_chart_hop():
             assert d["answer"] == ([] if same else ["fingerprint"]) and "chart" in d["presentation"]
 
 
+def test_compare_moves_a_basis_into_the_other_chart():
+    """1.0.0rc1: two records of one class in different charts compare by fingerprint once B's
+    basis is moved into A's chart (moved_fingerprint); a record's own basis gives back its
+    own fingerprint; a false operator changes it; without move such a pair goes without one."""
+    from toricpf.driver import solve
+    from toricpf.examples import EXAMPLES
+    from toricpf.ideal import chart_change_matrix
+    ex = EXAMPLES["OCTIC"]
+    I = solve(charges=ex["mum_charges"], mori_rays=ex["mori_rays"], verbose=False)
+    cz = I.setup["cz"]
+    Q = [[int(x) for x in r] for r in I.setup["charges"]]
+
+    def terms(ops):
+        return [[[list(a), list(b), str(int(c))] for a, P in g.by_z().items() for b, c in P.items()]
+                for g in ops]
+    A = _rec("a" * 12, charges=Q, basis_terms=terms(cz["basis"]), fingerprint=cz["fingerprint"])
+    assert compare_ledgers.moved_fingerprint(A, A) == cz["fingerprint"]
+    Q2 = [Q[0], [x + y for x, y in zip(Q[0], Q[1])]]          # another chart, the same lattice
+    N = chart_change_matrix(Q, Q2)
+    B = _rec("a" * 12, charges=Q2, fingerprint="taken in the other chart",
+             basis_terms=terms([g.change_chart(N).strip_content() for g in cz["basis"]]))
+    d = compare_ledgers.compare(A, B, compare_ledgers.moved_fingerprint)
+    assert d["answer"] == [] and "chart" in d["presentation"]
+    assert compare_ledgers.compare(A, B)["answer"] == []      # no move: no fingerprint compared
+    bad = json.loads(json.dumps(B["basis_terms"]))
+    bad[0][0][2] = str(int(bad[0][0][2]) + 1)
+    d = compare_ledgers.compare(A, dict(B, basis_terms=bad), compare_ledgers.moved_fingerprint)
+    assert d["answer"] == ["fingerprint"]
+    assert compare_ledgers.moved_fingerprint(dict(B, basis_terms=None), A) is None
+    promoted = dict(A, fingerprint=None)                       # proven from a checkpoint
+    assert compare_ledgers._fingerprints(promoted, A, compare_ledgers.moved_fingerprint) == (
+        cz["fingerprint"], cz["fingerprint"])
+
+
 def test_scripts_import_their_own_checkout():
     pf, pfp, mm = _common.import_pf()
     src = (_common.REPO / "src").resolve()

@@ -13,10 +13,13 @@ is not canonical: the ladder and Reduce change them -- 69 of the 73 classes flag
 r3.5 and r3.6 ledgers of h11 = 4 differed in z-degrees only), the seconds, n_certified /
 n_uncertified.
 
-The fingerprint is computed in the record's chart (its `charges`), so it compares only between
-records written in the same chart: r3.7 keeps r3.6's chart, a different chart (another basis=,
-a direct chart construction) makes the fingerprints incomparable.  Such pairs are reported as
-'chart differs' and their answer is compared without the fingerprint.
+The fingerprint is computed in the record's chart (its `charges`), so two records written in
+different charts (census chart 0 against min_degree's chart, say) carry fingerprints that do not
+compare.  For such a pair (1.0.0rc1) B's basis (`basis_terms`) is moved into A's chart and its
+fingerprint taken there (CzBasis.fingerprint, as solve() takes it), and that is compared with A's;
+a record without a fingerprint (one proven from a checkpoint) gets one from its basis the same
+way.  This needs toricpf (python-flint); --no-move skips it, and then such pairs are compared
+without the fingerprint, as before.  'chart differs' is still reported, as presentation.
 
 Prints the counts of classes that agree on the answer, that differ on the answer (listed: these
 need looking at), and that differ only in presentation or time, then the time totals of both
@@ -29,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -97,29 +101,63 @@ def folder_labels(paths) -> list:
     return names if names[0] != names[1] else ["A", "B"]
 
 
-def _fingerprints(a: dict, b: dict) -> tuple:
+def moved_fingerprint(rec: dict, into: dict):
+    """The fingerprint of rec's basis taken in into's chart: its operators (basis_terms, in rec's
+    `charges`) moved there and offered to a CzBasis, as solve() and the chart hop take it; None
+    when it cannot be computed (no operators or no charges, or charges of another lattice)."""
+    terms, Q_from, Q_to = rec.get("basis_terms"), rec.get("charges"), into.get("charges")
+    if not terms or not Q_from or not Q_to:
+        return None
+    from _common import import_pf
+    pf, _, _ = import_pf()
+    try:
+        h = len(Q_to)
+        Q_from = [tuple(int(x) for x in r) for r in Q_from]
+        Q_to = [tuple(int(x) for x in r) for r in Q_to]
+        N = pf.chart_change_matrix(Q_from, Q_to)
+        I = pf.PFIdeal.from_charges(Q_to)
+        kmax = 4 if h == 1 else 3
+        B = pf.CzBasis(I, kmax=kmax, seed=1)
+        ops = [pf.PFOperator({(tuple(int(x) for x in a), tuple(int(x) for x in b)): int(c)
+                              for a, b, c in t}, h=len(Q_from)) for t in terms]
+        moved = (g.change_chart(N).strip_content() for g in ops if g.order <= kmax)
+        for g in sorted(moved, key=lambda g: (g.order, g.z_degree, len(g))):
+            B.offer(g)
+        return B.fingerprint()
+    except (ValueError, ArithmeticError, IndexError, KeyError, TypeError):
+        return None
+
+
+def _fingerprints(a: dict, b: dict, move=None) -> tuple:
     """The two records' fingerprints taken in one chart, or (None, None): their own when they
     were written in the same chart (or a chart is not recorded); when one of them hopped
     (--chart-hop, r3.10j) from the chart the other was written in, its basis's fingerprint moved
-    back there (chart_choice["fingerprint_first_chart"]) against the other's."""
+    back there (chart_choice["fingerprint_first_chart"]) against the other's.  With move
+    (moved_fingerprint, 1.0.0rc1), b's basis is moved into a's chart when the charts differ,
+    and a record without a fingerprint gets one from its basis."""
     ca, cb = _norm(a, "chart"), _norm(b, "chart")
+    fa, fb = a.get("fingerprint"), b.get("fingerprint")
     if ca == cb or None in (ca, cb):
-        return a.get("fingerprint"), b.get("fingerprint")
+        if move is not None and ca is not None and ca == cb:
+            fa, fb = fa or move(a, a), fb or move(b, b)
+        return fa, fb
     for x, other in ((a, cb), (b, ca)):
         ch = x.get("chart_choice") or {}
         if ch.get("method") == "hop" and ch.get("first_charges") == other:
             moved = ch.get("fingerprint_first_chart")
-            return (moved, b.get("fingerprint")) if x is a else (a.get("fingerprint"), moved)
+            return (moved, fb) if x is a else (fa, moved)
+    if move is not None:
+        return fa or move(a, a), move(b, a)
     return None, None
 
 
-def compare(a: dict, b: dict) -> dict:
+def compare(a: dict, b: dict, move=None) -> dict:
     """{'answer': [keys that differ], 'presentation': [keys that differ]}.  The fingerprint
     (records since r3.6.1: canonical for the C(z)-span of the basis) is compared only when
     both records carry one taken in the same chart (_fingerprints: a record that hopped carries
-    one moved back into its first chart); it is the one test that does not depend on the
-    presentation."""
-    fa, fb = _fingerprints(a, b)
+    one moved back into its first chart; with move, b's basis moved into a's chart); it is the
+    one test that does not depend on the presentation."""
+    fa, fb = _fingerprints(a, b, move)
     answer = [k for k in ANSWER if k != "fingerprint" and _norm(a, k) != _norm(b, k)]
     if fa is not None and fb is not None and fa != fb:
         answer.append("fingerprint")
@@ -134,6 +172,9 @@ def main():
     ap.add_argument("ids", nargs="*", help="glsm_id prefixes (default: every class both folders have)")
     ap.add_argument("--out", nargs=2, required=True, metavar=("A", "B"), help="the two outputs folders")
     ap.add_argument("--show", action="store_true", help="one line per class, not only the differences")
+    ap.add_argument("--no-move", action="store_true",
+                    help="do not move a basis into the other record's chart to compare fingerprints "
+                         "(no toricpf needed; pairs in different charts then go without one)")
     a = ap.parse_args()
     A, B = (_recs(a.n, o) for o in a.out)
     na, nb = folder_labels(a.out)
@@ -142,9 +183,25 @@ def main():
         ids = [g for g in ids if any(g.startswith(p) for p in a.ids)]
     if not ids:
         sys.exit(f"no class of h11 = {a.n} has a record in both {na} and {nb}")
+    move, moved, t_move = None, [0, 0], 0.0
+    if not a.no_move:
+        try:
+            from _common import import_pf
+            import_pf()
+
+            def move(rec, into):
+                nonlocal t_move
+                t = time.perf_counter()
+                f = moved_fingerprint(rec, into)
+                t_move += time.perf_counter() - t
+                moved[0 if f is not None else 1] += 1
+                return f
+        except ImportError as e:
+            print(f"(no toricpf here -- {e}: pairs in different charts are compared without the "
+                  "fingerprint; --no-move says so)")
     same, pres, diff = [], [], []
     for g in ids:
-        d = compare(A[g], B[g])
+        d = compare(A[g], B[g], move)
         (diff if d["answer"] else pres if d["presentation"] else same).append((g, d))
         if a.show or d["answer"]:
             ra, rb = A[g], B[g]
@@ -171,6 +228,10 @@ def main():
         print("  presentation differences by field: " + ", ".join(f"{k} {v}" for k, v in keys.items()))
     if diff:
         print("  different answers (look at these): " + ", ".join(g for g, _ in diff))
+    if moved[0] or moved[1]:
+        print(f"  fingerprints taken from a basis (moved into A's chart, or a record without one): "
+              f"{moved[0]}" + (f", {moved[1]} could not be (no operators, or another lattice)"
+                               if moved[1] else "") + f" [{t_move:.0f} s]")
     print(f"  time: {na} {ta:.0f} s ({ta / 3600:.2f} h), {nb} {tb:.0f} s ({tb / 3600:.2f} h)"
           + (f"; {nb} is {ta / tb:.2f}x faster" if tb and ta > tb else f"; {na} is {tb / ta:.2f}x faster" if ta and tb > ta else ""))
     for name, (k, su, la) in setup.items():
