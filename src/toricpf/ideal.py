@@ -4179,8 +4179,8 @@ def support_dimension(charges, negative=(0,)) -> int:
     the period's support cone S in the orthant.  It is h11 when the dual basis is effective
     (identity block, MUM charts); when it is smaller nothing of positive degree is ever ruled
     out by rows.  It is not condition (a), S inside the orthant: a chart can have S meet the
-    orthant in dimension h11 and still leave it (P^1 x P^3[2,4] in the rows l_1 + l_2, l_2,
-    Reviewer C) -- support_in_orthant() tests (a)."""
+    orthant in dimension h11 and still leave it (P^1 x P^3[2,4] in the rows l_1 + l_2,
+    l_2) -- support_in_orthant() tests (a)."""
     rows = [tuple(int(x) for x in r) for r in charges]
     h, ncol = len(rows), len(rows[0])
     neg = set(negative)
@@ -4221,19 +4221,20 @@ def support_in_orthant(charges, negative=(0,)) -> bool:
     over n >= 0 is the fundamental period (the series a certificate is about).  Equivalently
     every unit vector is a nonnegative combination of the divisor columns.  True in every MUM
     chart (S lies in the Mori cone) and in a chart with an identity block; support_dimension()
-    == h11 is weaker (1.0.0rc1, Reviewer C)."""
+    == h11 is weaker (1.0.0rc1)."""
     return _orthant_escape(charges, negative) is None
 
 
 def star_condition(charges, negative=(0,)) -> bool:
     """Condition (*) of Theorem 'the interior identity in a nef chart' (pf_note): every
     n in Z^h outside the orthant has x_j(n) < 0 for at least two divisor columns j.  It
-    implies condition (a), and holds in every chart nef with respect to the Mori cone of a
-    toric phase or the cap (the theorem); tested here from the charges alone, by h (m + 1)
-    feasibility questions, so a record that stores it does not depend on the Mori cone
-    CYTools returned (recorded with each class since 1.0.0rc1, Reviewer C).  Nothing that
-    "proven" means rests on it: it is what lets a certified operator be checked against
-    every period without Lemma 'the monodromy is irreducible'."""
+    implies condition (a), holds in every chart nef with respect to the Mori cone of a toric
+    phase or the cap (the theorem), and gives the theorem's first statement -- the interior
+    identity of a certificate kills the fundamental period -- from the charges alone; for a
+    polytope condition (a) gives it too (the remark after the theorem).  Tested here by
+    h (m + 1) feasibility questions, so a record that stores it does not depend on the Mori
+    cone CYTools returned (recorded with each class since 1.0.0rc1).  Nothing that "proven"
+    means rests on it."""
     return _orthant_escape(charges, negative, spare=True) is None
 
 
@@ -5983,7 +5984,7 @@ def kappa_is_concise(kappa, h: int) -> bool:
     its slices has rank h.  By the symmetry of the Hilbert function of C[theta]/Ann(kappa)
     this is dim Ann(kappa)_2 = C(h, 2), the Hilbert function (1, h, h, 1) of Lemma 'the
     indicial ideal' (H^2 . H^2 = H^4 by Poincare duality); indicial_from_kappa() and
-    c3_from_kappa() assume it.  Recorded with each class since 1.0.0rc1 (Reviewer C)."""
+    c3_from_kappa() assume it.  Recorded with each class since 1.0.0rc1."""
     kap = {}
     for key, v in dict(kappa).items():
         kap[tuple(sorted(int(x) for x in key))] = Fraction(v)
@@ -6296,7 +6297,7 @@ def require_favorable(cy):
     """Raise ValueError unless the polytope of the CYTools CalabiYau `cy` is favorable (N
     lattice), as solve(points=) does: the theorems are stated for favorable polytopes, where
     the toric divisors span H^2(X) and dim H^3 of the mirror is 2 h11 + 2.  Since 1.0.0rc1 also
-    on the paths solve(cy=) and from_cytools (Reviewer C).  An object without a polytope is
+    on the paths solve(cy=) and from_cytools.  An object without a polytope is
     reported in a warning and let through."""
     poly = None
     for get in (lambda: cy.polytope(), lambda: cy.triangulation().polytope()):
@@ -6340,7 +6341,7 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
     and the rank certificate are the same in both.  I.setup holds the charts, the Mori
     coordinates, the monomial sets and (when CYTools provides intersection numbers)
     'kappa'."""
-    require_favorable(cy)                            # 1.0.0rc1: as solve(points=) (Reviewer C)
+    require_favorable(cy)                            # 1.0.0rc1: as solve(points=)
     Q, rays = _cytools_data(cy, cap)
     setup = mum_setup(Q, rays, basis=basis, chart_method=mum_chart)
     setup["mori_cone"] = _cytools_data.source

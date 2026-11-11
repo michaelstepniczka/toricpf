@@ -862,8 +862,8 @@ def test_results_table(tmp_path):
     assert r"\toprule" in rt.latex([r]) and "2 & 4 & 2 & 1 & 1" in rt.latex([r])
 
 
-# ---- 1.0.0rc1: what a record says about its environment (D1.3, D8.3, D8.4), and h = 1 in
-# verify_records.py (Reviewer C)
+# ---- 1.0.0rc1: what a record says about its environment, and h = 1 in
+# verify_records.py
 
 def test_environment_names_versions_not_paths():
     pytest.importorskip("flint")
@@ -930,7 +930,7 @@ THETA_L = [[[0], [5], "1"]] + [[[1], [k], str(-c)]
 
 def test_verify_records_at_h11_1():
     """The filtration at h = 1 is filled at order 4: a record holding only theta L (order 5) is
-    not confirmed, whatever it says (Reviewer C; with order 3 as the last order counted, it was)."""
+    not confirmed, whatever it says (with order 3 as the last order counted, it was)."""
     import verify_records as vr
     rec = {"glsm_id": "q" * 12, "h11": 1, "status": "proven", "charges": QUINTIC, "negative": [0]}
     good = vr.verify(dict(rec, basis_terms=[L_QUINTIC]), certify=False)

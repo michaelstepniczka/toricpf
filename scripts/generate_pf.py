@@ -278,7 +278,7 @@ def _summary(I) -> dict:
         # c_3(kappa) from CYTools' triple intersection numbers (None without CYTools input);
         # c3 <= c3_kappa is a theorem, c3 == c3_kappa the observation so far
         "c3_kappa": cz.get("c3_kappa"),
-        # 1.0.0rc1 (Reviewer C): is kappa concise (Lemma 'the indicial ideal'; None without
+        # 1.0.0rc1: is kappa concise (Lemma 'the indicial ideal'; None without
         # kappa), and does condition (*) of Theorem 'the interior identity in a nef chart' hold
         # in the record's chart (from `charges` alone)
         "kappa_concise": cz.get("kappa_concise"), "star": cz.get("star"),

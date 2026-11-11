@@ -67,7 +67,7 @@ def test_an_order_2_hook_sees_the_state_and_can_stop_or_let_go():
 
 
 def test_the_hook_contract():
-    """1.0.0rc1 (Review D, D6.2): state["api"] is the contract's version; a dict stops the ladder
+    """1.0.0rc1: state["api"] is the contract's version; a dict stops the ladder
     even when empty; a hook's key does not overwrite the core's facts; the dict must be JSON (it
     becomes the record's field: a set was written as its str); anything but None, False or a
     dict raises."""

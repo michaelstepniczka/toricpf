@@ -143,14 +143,14 @@ def test_fm_is_the_default_geometry():
     assert '"--geometry", choices=("auto", "fm", "normaliz", "both"), default="fm"' in inspect.getsource(gp.main)
 
 
-# ---- 1.0.0rc1, Reviewer C: condition (a), favorability on cy=, and two inputs recorded
+# ---- 1.0.0rc1: condition (a), favorability on cy=, and two inputs recorded
 
 L1, L2 = (-2, 1, 1, 0, 0, 0, 0), (-4, 0, 0, 1, 1, 1, 1)              # P^1 x P^3 [2, 4]
 LEAKY = [tuple(a + b for a, b in zip(L1, L2)), L2]                    # rows l_1 + l_2, l_2
 
 
 def test_condition_a_is_tested_not_the_dimension():
-    """B4: in the rows l_1 + l_2, l_2 the support cone meets the orthant in dimension 2 = h but
+    """In the rows l_1 + l_2, l_2 the support cone meets the orthant in dimension 2 = h but
     leaves it (n = (1, -1) is l_1), so the orthant sum drops c(1, 0) = 2 of the period.  The
     class API refused only a support of dimension < h; it now tests condition (a)."""
     from toricpf.ideal import _orthant_escape, star_condition, support_dimension, support_in_orthant
@@ -223,7 +223,7 @@ class _CY:
 
 
 def test_cy_inputs_are_checked_for_favorability():
-    """B5: solve(cy=) and from_cytools check favorability, as solve(points=) did."""
+    """solve(cy=) and from_cytools check favorability, as solve(points=) did."""
     from toricpf.ideal import from_cytools, require_favorable
     with pytest.raises(ValueError, match="non-favorable polytope"):
         solve(cy=_CY(False), verbose=False)
@@ -235,7 +235,7 @@ def test_cy_inputs_are_checked_for_favorability():
 
 
 def test_an_unknown_keyword_is_named_as_such():
-    """D6.1: with the multimodular backend as solve()'s default, the TypeError no longer says
+    """With the multimodular backend as solve()'s default, the TypeError no longer says
     that backend options need method='multimodular'."""
     with pytest.raises(TypeError, match=r"\['max_unknown'\]: not keywords of solve\(\)"):
         solve(charges=[[-5, 1, 1, 1, 1, 1]], mori_rays=[[-5, 1, 1, 1, 1, 1]], verbose=False,
@@ -243,7 +243,7 @@ def test_an_unknown_keyword_is_named_as_such():
 
 
 def test_require_favorable_with_cytools():
-    """B5 on a real CalabiYau (where CYTools is installed): its polytope is read and checked, with
+    """Favorability on a real CalabiYau (where CYTools is installed): its polytope is read and checked, with
     no warning that favorability went unchecked."""
     import warnings
     cytools = pytest.importorskip("cytools")

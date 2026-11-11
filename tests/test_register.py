@@ -58,7 +58,7 @@ def test_the_matchers():
 
 
 def test_notebook_outputs_carry_no_paths():
-    """Review D, D7.1: the stored outputs of the examples' notebooks are published with the
+    """The stored outputs of the examples' notebooks are published with the
     repository, and three of them held the author's paths (the 4ti2 banner of the time).  Clear
     or re-run them before a release; the banner prints no paths since 1.0.0rc1."""
     import json

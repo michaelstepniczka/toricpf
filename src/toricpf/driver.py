@@ -1053,7 +1053,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         t = p.triangulate()
         cy = t.cy() if hasattr(t, "cy") else t.get_cy()
     elif cy is not None:
-        require_favorable(cy)                      # 1.0.0rc1: as points= does (Reviewer C)
+        require_favorable(cy)                      # 1.0.0rc1: as points= does
     cone_source = "as given (mori_rays=)"
     if cy is not None:
         charges, mori_rays = cytools_data(cy, cap=cap)
@@ -1806,7 +1806,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
             c3_kappa = c3_from_kappa(kappa, h)["c3(kappa)"]
         except Exception:                        # noqa: BLE001 -- a degenerate kappa, say
             c3_kappa = None
-    # 1.0.0rc1 (Reviewer C): two inputs of the proof, tested and kept with the result -- the
+    # 1.0.0rc1: two inputs of the proof, tested and kept with the result -- the
     # conciseness of kappa (Lemma 'the indicial ideal'; None without kappa) and condition (*)
     # of Theorem 'the interior identity in a nef chart' in the chart of the result, from its
     # charges alone (not from the Mori cone CYTools returned)
