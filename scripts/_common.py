@@ -422,12 +422,16 @@ def read_jsonl(path) -> list:
     return out
 
 
-def last_records(paths) -> dict:
+def last_records(paths, keep=None) -> dict:
     """{glsm_id: the most recent record of that class} over several ledgers: the latest
-    'finished_ts' wins, and within one file a later line wins over an earlier one."""
+    'finished_ts' wins, and within one file a later line wins over an earlier one.  With
+    keep, only the records for which keep(record) is true count (1.0.0rc3: the newest record
+    of each class made with the default options, for results_table.py)."""
     out = {}
     for p in paths:
         for r in read_jsonl(p):
+            if keep is not None and not keep(r):
+                continue
             k = r.get("glsm_id")
             old = out.get(k)
             if old is None or float(r.get("finished_ts") or 0) >= float(old.get("finished_ts") or 0):
@@ -522,6 +526,46 @@ def proof_problems(r: dict, soft: bool = False) -> list:
     if soft and r.get("confirm_mismatch") is not None:
         out.append(f"rank certificate {r['confirm_mismatch']} on the filled filtration")
     return out
+
+
+# 1.0.0rc3: which run made a record.  DEFAULT_OPTIONS: the values other than None in the options
+# a run of generate_pf.py with no flags records (None stands for solve()'s own default);
+# tests/test_scripts.py checks them against generate_pf.py's parser.  BOOKKEEPING_OPTIONS change
+# neither what a run searches nor how it proves: its time limit, its progress logs, and whether a
+# class killed at the limit keeps what it had found (partial records, on by default).
+# OUTSIDE_OPTIONS: the keys that tools outside this package add to the options they copy from the
+# record they start from (the development package's targeted and look-ahead solves); such tools
+# also name themselves in the environment (`script`, from derived_environment) or add their own
+# checkout's commit (`dev_git`).
+DEFAULT_OPTIONS = {"method": "multimodular", "rows": "identity", "geometry": "fm", "box_max": 0,
+                   "k_max": 6, "macaulay": "diagnostic", "chart": "auto", "goal": "basis"}
+BOOKKEEPING_OPTIONS = frozenset({"timeout", "progress_logs", "partial_records"})
+OUTSIDE_OPTIONS = frozenset({"targeted", "lookahead"})
+PROVENANCES = ("default", "options", "outside")
+
+
+def provenance(rec: dict) -> str:
+    """How a record was made, for the results table and the published tables:
+    - "outside": by a tool that is not part of this package (its options carry a key of
+      OUTSIDE_OPTIONS, or its environment names a script other than generate_pf.py or a
+      development checkout).  Such a proof is made of the same certificates and counts, and
+      verify_records.py re-proves it from the record like any other;
+    - "options": by generate_pf.py with an option other than its default (a larger size cap,
+      --box-max, another chart or ladder, ...);
+    - "default": by generate_pf.py with its default options, whatever its --timeout (and
+      whether it kept progress logs and partial records).
+    An option is at its default when it is None or equals DEFAULT_OPTIONS' value.  The
+    defaults are this version's: a record of an earlier revision, whose defaults differed
+    (Normaliz's geometry, say), may read "options"."""
+    opts = rec.get("options") or {}
+    env = rec.get("environment") or {}
+    if (OUTSIDE_OPTIONS.intersection(opts) or env.get("script") not in (None, "generate_pf.py")
+            or any(str(k).startswith("dev_") for k in env)):
+        return "outside"
+    if any(v is not None and k not in BOOKKEEPING_OPTIONS and v != DEFAULT_OPTIONS.get(k)
+           for k, v in opts.items()):
+        return "options"
+    return "default"
 
 
 def code_version(rec: dict) -> str:

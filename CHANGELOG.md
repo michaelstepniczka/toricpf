@@ -48,6 +48,25 @@ What it contains:
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class.
 
+1.0.0rc3 (11 Nov 2026): the results say which run proved each class. Scripts only; the package
+is that of 1.0.0rc2.
+- `_common.provenance` reads off a record's options and environment whether it was made by
+  `generate_pf.py` with its default options (any time limit), with other options, or by a tool
+  outside this package; the `glsms` table has it as a column, and the text view marks the
+  records that a default run did not make.
+- `results_table.py` writes two tables: the results, from each class's current record (proven,
+  split by that provenance; re-proven by `verify_records.py`; filled, short, c3 > 0, open), and
+  the default run, from each class's newest default record (proven within the first time limit
+  or a longer one, capped, timed out, not proven, errors; median, 90th and 99th percentile and
+  largest seconds of a proven class; the largest peak memory). A record that says proven but
+  fails `_common.proof_problems` counts as open and is named. `--limit` sets the first limit
+  (7200 s).
+- `verify_records.py` names in each line the record it verified (`record_finished_ts`), and
+  verifies a class again when its current record is newer than its line (a record merged in
+  from a retry or from another tool).
+- `merge_ledgers.py` writes the source file's name into a merged record (`merged.from`), not
+  its path: records name no paths.
+
 1.0.0rc2 (11 Nov 2026): the package is about the ideal over C(z) only.
 - The polynomial ideal over C[z]<theta> left the package: the completion of the initial forms
   (`solve(initial_forms=True)`, formerly `saturate=`; `--initial-forms`), the z-adic

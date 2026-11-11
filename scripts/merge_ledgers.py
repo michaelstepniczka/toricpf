@@ -12,8 +12,8 @@ For each class in the sources, the best of its source records is appended to TAR
 records.jsonl, in the folder) when it beats the class's current record, or the class has none.
 "Best" is, in order: proven with the filtered basis, proven (short), more operators found (S_2,
 then S_3), with operators, later.  The appended record keeps everything it had and gets
-`merged` (the source, when, its own finished_ts) and finished_ts = now, so that it is the
-current record for every reader.  Nothing else is written; --dry-run only reports.  The append
+`merged` (the source file's name, when, its own finished_ts) and finished_ts = now, so that it
+is the current record for every reader.  Nothing else is written; --dry-run only reports.  The append
 takes the ledger's lock, so it stops if a run is writing that file (a scan writing shards does
 not hold records.jsonl).
 
@@ -168,7 +168,8 @@ def merge(sources, into, dry_run=False, verbose=True, new=False) -> dict:
     if better and not dry_run:
         with Ledger(ledger) as led:
             for g, (r, f) in sorted(better.items()):
-                led.append(r | {"merged": {"from": str(f), "at": now(),
+                # 1.0.0rc3: the source file's name, not its path (records name no paths)
+                led.append(r | {"merged": {"from": Path(f).name, "at": now(),
                                            "finished_ts": r.get("finished_ts")},
                                 "finished_ts": time.time()})
     if verbose:

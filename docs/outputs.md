@@ -16,6 +16,7 @@ outputs/
     run.log             one line per class
     workers.log         what the solves printed
     progress/ID.log     the verbose log of a class (kept for the classes not proven; r3.10e)
+    verify_records.jsonl  scripts/verify_records.py's re-proofs, one line per class (when it ran)
   logs/                 one log per generate_pf run
   scan_report.md        scan_report.py's report over the ledgers
 ```
@@ -51,6 +52,24 @@ Since 1.0.0rc1:
   the record's chart, tested from `charges` alone; `kappa_concise`: whether the triple
   intersection form is concise (Lemma "the indicial ideal"; None without CYTools input).
   Neither is needed for PROVEN; both are inputs of the notes' proofs, kept with the result.
+
+Since 1.0.0rc3:
+
+* Which run made a record is read off its `options` and `environment`
+  (`_common.provenance`, the `provenance` column of the `glsms` table): "default" for
+  `generate_pf.py` with its default options, whatever its `--timeout`; "options" for
+  `generate_pf.py` with any other option; "outside" for a tool outside this package (such
+  tools add their own key to `options`, such as `targeted`, and name themselves in
+  `environment.script`). A proof is checked the same way whichever run made it.
+* A record that `merge_ledgers.py` brought in from another ledger (a retry, another tool)
+  carries `merged`: the source file's name, when, and the record's own `finished_ts`.
+* `verify_records.py` writes `verify_records.jsonl` beside the ledgers, one line per class
+  verified, naming the record it verified (`record_finished_ts`); a class whose current
+  record is newer is verified again on the next run.
+* `results_table.py` writes two tables: the results (each class's current record: proven by
+  which run, re-proven by `verify_records.py`, filled, short, c3, open) and the default run
+  (each class's newest default record: proven within the first time limit or a longer one,
+  capped, timed out, not proven, errors, the seconds and the peak memory).
 
 What is the answer and what is presentation: the fingerprint is the class's ideal over C(z),
 taken at a fixed point in the record's chart, and two correct runs agree on it (in different

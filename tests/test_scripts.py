@@ -553,6 +553,7 @@ def test_merge_ledgers(tmp_path, capsys):
     assert "dddddddddddd: timeout -> timeout S_2 5/21 S_3 90/104" in out
     cur = _common.last_records(sorted(d.glob("records*.jsonl")))
     assert cur["a" * 12]["status"] == "proven" and cur["a" * 12]["merged"]["finished_ts"] == 2.0
+    assert cur["a" * 12]["merged"]["from"] == "records_merged.jsonl"       # a name, not a path
     assert cur["b" * 12]["status"] == "proven" and "merged" not in cur["b" * 12]
     assert cur["c" * 12]["filled"] is True and cur["d" * 12]["dims"]["2"] == [5, 21]
     assert "e" * 12 not in cur
@@ -769,6 +770,17 @@ def test_verify_records(tmp_path, capsys):
     ops = [{((0,), (2,)): 1, ((1,), (0,)): -2}]                   # theta^2 - 2z (h = 1)
     dims, bound = vr.dims_and_bound(ops, 1, 3, 6, [5], (1 << 89) - 1)
     assert dims == {2: 1, 3: 2} and bound == 2
+    # 1.0.0rc3: a line names the record it verified; a newer record of the class (merged in
+    # from a retry or another tool) is verified again, once
+    newer = dict(json.loads((d / "records.jsonl").read_text().splitlines()[0]), finished_ts=2.0)
+    with open(d / "records.jsonl", "a") as fh:
+        fh.write(json.dumps(newer) + "\n")
+    assert vr.main([str(d), "--only", "a" * 12]) == 0
+    assert "1 proven records selected; 0 already in" in capsys.readouterr().out
+    last = json.loads((d / "verify_records.jsonl").read_text().splitlines()[-1])
+    assert (last["glsm_id"], last["record_finished_ts"], last["verdict"]) == ("a" * 12, 2.0, "proven")
+    assert vr.main([str(d), "--only", "a" * 12]) == 0
+    assert "1 proven records selected; 1 already in" in capsys.readouterr().out
 
 
 @pytest.mark.slow
@@ -841,25 +853,114 @@ def test_export_kappa_selftest():
 
 
 def test_results_table(tmp_path):
-    """results_table.py: the counts per h11 from the newest record of each class, the Markdown
-    block of the README rewritten in place, the LaTeX table for pf_note.tex."""
+    """results_table.py (1.0.0rc3): the results from the newest record of each class, split by
+    the run that proved it and counted as re-proven only by a line of verify_records.jsonl that
+    names that record; the default run from each class's newest record made with the default
+    options; the README block rewritten in place and the LaTeX tables for pf_note.tex."""
     import results_table as rt
     d = tmp_path / "h11_2"
     d.mkdir()
-    recs = [_rec("a", seconds=4.0, ts=1.0), _rec("b", status="timeout", ts=1.0),
-            _rec("b", seconds=8.0, ts=2.0, filled=False, c3=1, orders=[2, 3]),
-            _rec("c", status="not proven", ts=1.0)]
+    T7, T21 = {"timeout": 7200.0}, {"timeout": 21600.0}
+    targeted = {"targeted": {"label": "axis box", "monomials": 16}, "goal": "proof"}
+    recs = [_rec("a", seconds=4.0, ts=1.0, options=T7, peak_rss_mb=812.4),
+            _rec("b", status="timeout", ts=1.0, options=T7),
+            _rec("b", seconds=8.0, ts=2.0, route="rank", rank_bound=6, filled=False, c3=1,
+                 orders=[2, 3], options=T21),
+            _rec("c", status="not proven", ts=1.0, options=T7, peak_rss_mb=1500.2,
+                 capped={"rung": "graver^2 deg<=7", "order": 2, "unknowns": 12264}),
+            _rec("c", seconds=1.6, ts=2.0, options=T7 | targeted,
+                 env=dict(NEW_ENV, script="targeted_solve.py")),
+            _rec("d", status="not proven", ts=1.0, options=T7),
+            _rec("d", seconds=30.0, ts=2.0, options=T7 | {"max_unknowns": 20000}),
+            _rec("e", status="error", ts=1.0, options=T7),
+            _rec("g", ts=1.0, options=T7, rank_bound=3)]           # proven, but the bound < 2h+2
     (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
-    (d / "glsm_classes.json").write_text(json.dumps({"classes": [{"glsm_id": g} for g in "abcd"]}))
-    r = rt.row(2, tmp_path)
-    assert (r["classes"], r["proven"], r["filled"], r["short"], r["not proven"], r["not run"],
-            r["c3 > 0"], r["max operators"], r["open"]) == (4, 2, 1, 1, 1, 1, 1, 2, ["c"])
+    (d / "glsm_classes.json").write_text(json.dumps({"classes": [{"glsm_id": g} for g in "abcdefg"]}))
+    ok = {"verdict": "proven", "agrees": True, "problems": []}
+    lines = [{"glsm_id": "a", "record_finished_ts": 1.0} | ok,
+             {"glsm_id": "b", "record_finished_ts": 1.0} | ok,          # an earlier record of b
+             {"glsm_id": "c", "record_finished_ts": 2.0} | ok,
+             {"glsm_id": "d", "record_finished_ts": 2.0, "verdict": "not proven", "agrees": False,
+              "problems": ["1 operators fail their certificate"]}]
+    (d / "verify_records.jsonl").write_text("".join(json.dumps(v) + "\n" for v in lines))
+    r = rt.results_row(2, tmp_path)
+    assert ([r[c] for c in rt.RESULTS] == [2, 7, 4, 2, 1, 1, 2, 3, 1, 1, 2, 3])
+    assert (r["open ids"], r["untrusted ids"], r["failed ids"], r["outside ids"],
+            r["unverified outside ids"], r["options ids"]) == (list("efg"), ["g"], ["d"], ["c"], [], ["d"])
+    q = rt.default_row(2, tmp_path)
+    assert [q[c] for c in rt.DEFAULT_RUN] == [2, 6, 2, 1, 1, 0, 2, 1, 6.0, 8.0, 8.0, 8.0, 1500]
+    assert rt.default_row(2, tmp_path, limit=30000.0)["longer limit"] == 0
     readme = tmp_path / "README.md"
     readme.write_text(f"intro\n{rt.BEGIN}\nold\n{rt.END}\nend\n")
-    rt.rewrite_readme(readme, rt.markdown([r]))
+    rt.rewrite_readme(readme, rt.markdown([r], [q]))
     text = readme.read_text()
-    assert "old" not in text and "| 2 | 4 | 2 | 1 | 1 |" in text and text.endswith(f"{rt.END}\nend\n")
-    assert r"\toprule" in rt.latex([r]) and "2 & 4 & 2 & 1 & 1" in rt.latex([r])
+    assert "old" not in text and text.endswith(f"{rt.END}\nend\n")
+    assert "| 2 | 7 | 4 | 2 | 1 | 1 | 2 | 3 | 1 | 1 | 2 | 3 |" in text
+    assert "| 2 | 6 | 2 | 1 | 1 | 0 | 2 | 1 | 6.0 | 8.0 | 8.0 | 8.0 | 1500 |" in text
+    assert "Open, h11 = 2: `e`, `f`, `g`" in text and "Re-proof failed, h11 = 2: `d`" in text
+    assert "Proven with operators found by other tools, h11 = 2: `c`" in text
+    tex = rt.latex([r], [q])
+    assert tex.count(r"\toprule") == 2 and "2 & 7 & 4 & 2 & 1 & 1 & 2 & 3 & 1 & 1" in tex
+    assert r"Open, $h^{1,1}=2$: \texttt{e}, \texttt{f}, \texttt{g}" in tex
+    (d / "verify_records.jsonl").unlink()                     # not verified: no count, no list
+    r = rt.results_row(2, tmp_path)
+    assert r["re-proven"] is None and r["unverified outside ids"] == [] and r["failed ids"] == []
+
+
+def test_provenance():
+    """_common.provenance (1.0.0rc3): default options with any time limit; another option; a
+    record written by a tool outside the package (its options, its script, its checkout)."""
+    pv = _common.provenance
+    assert pv(_rec("a")) == "default"
+    assert pv(_rec("a", options={"timeout": 21600.0, "progress_logs": False, "max_unknowns": None,
+                                 "geometry": "fm", "box_max": 0, "partial_records": True})) == "default"
+    assert pv(_rec("a", options={"max_unknowns": 20000})) == "options"
+    assert pv(_rec("a", options={"geometry": "auto"})) == "options"           # before r3.11.77
+    assert pv(_rec("a", options={"handover": "mymodule:hook"})) == "options"
+    assert pv(_rec("a", options={"targeted": {"label": "S"}, "goal": "proof"})) == "outside"
+    assert pv(_rec("a", options={"lookahead": {}})) == "outside"
+    assert pv(_rec("a", env=dict(NEW_ENV, script="targeted_solve.py"))) == "outside"
+    assert pv(_rec("a", env=dict(NEW_ENV, script="generate_pf.py"))) == "default"
+    assert pv(_rec("a", env=dict(NEW_ENV, dev_git="0123abc"))) == "outside"
+
+
+def test_provenance_knows_generate_pf_s_defaults(monkeypatch):
+    """The options generate_pf.py records with no flags are "default", and so with only
+    --timeout, --no-progress-logs or --no-partial-records; DEFAULT_OPTIONS are exactly its
+    values other than None; any other flag is "options"."""
+    import generate_pf as gp
+    seen = {}
+    monkeypatch.setattr(gp, "run", lambda n, **kw: seen.update(kw))
+    monkeypatch.setattr(_common, "stop_on_signals", lambda: None)
+
+    def recorded(*flags):
+        seen.clear()
+        monkeypatch.setattr(sys, "argv", ["generate_pf.py", "5", *flags])
+        gp.main()
+        return seen["opts"] | {"timeout": seen["timeout"]}          # as run() records them
+    plain = recorded()
+    assert ({k: v for k, v in plain.items() if v is not None and k not in _common.BOOKKEEPING_OPTIONS}
+            == _common.DEFAULT_OPTIONS)
+    for flags in ((), ("--timeout", "21600"), ("--no-progress-logs",), ("--no-partial-records",)):
+        assert _common.provenance({"options": recorded(*flags)}) == "default", flags
+    for flags in (("--max-unknowns", "20000"), ("--box-max", "2"), ("--geometry", "auto"),
+                  ("--macaulay", "off"), ("--goal", "proof"), ("--chart", "mum"), ("--ladder", "cost"),
+                  ("--graver-source", "4ti2"), ("--no-incremental",), ("--lattice", "graver:3")):
+        assert _common.provenance({"options": recorded(*flags)}) == "options", flags
+
+
+def test_pf_outputs_names_the_provenance(tmp_path):
+    """The text view marks a class proven with other options or by another tool."""
+    import pf_outputs as po
+    d = tmp_path / "h11_2"
+    d.mkdir()
+    recs = [_rec("a", ts=1.0, options={"timeout": 7200.0}), _rec("b", ts=1.0, options={"box_max": 2}),
+            _rec("c", ts=1.0, options={"targeted": {}})]
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    heads = [line for line in po.text(2, tmp_path).splitlines() if line.startswith("GLSM")]
+    assert heads[0].endswith("10.0 s")
+    assert heads[1].endswith("10.0 s  (other options)")
+    assert heads[2].endswith("10.0 s  (found by a tool outside toricpf)")
 
 
 # ---- 1.0.0rc1: what a record says about its environment, and h = 1 in

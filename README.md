@@ -120,9 +120,19 @@ One `solve()` per GLSM class of favorable polytopes from the Kreuzer–Skarke li
 (`scripts/generate_pf.sh`; classes by `scripts/glsm_classes.py`):
 
 <!-- results:begin -->
-The table is written here from the scans' ledgers by
+The tables are written here from the scans' ledgers by
 `python scripts/results_table.py 1 5 --readme README.md`.
 <!-- results:end -->
+
+The first table counts each class by its current record and says which run proved it:
+`generate_pf.py` with its default options, `generate_pf.py` with other options (a larger size
+cap, say), or operators found by a tool outside this package (the development package's
+targeted searches, for the few classes whose missing operator lies beyond the ladder's rungs).
+The proof does not depend on which run found the operators: it is their certificates and the
+counts of Theorem "cz", and `scripts/verify_records.py` proves every proven record again from
+the record alone. The second table is the default run by itself: the same options for every
+class, with one time limit and a longer one for the classes that ran out of time, so its counts
+and times describe the defaults.
 
 The ledgers (one JSON record per class: the class, its polytopes, the chart, the proven basis
 with exact coefficients, the route of the proof, timings, the code version) and the tables made

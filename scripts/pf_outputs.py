@@ -24,7 +24,10 @@ THREE TABLES, joined on glsm_id (the source of truth stays the JSON-lines ledger
              representative, glsm (canonical charge matrix), charges (the MUM chart the
              operators are written in, origin column first), negative, n_charts, mori_cone,
              dims, seconds, finished, git, pf_ideal (version), markov (the 4ti2 the solve
-             could see, empty if none), error
+             could see, empty if none), error, provenance (1.0.0rc3, _common.provenance: the
+             run that wrote the record -- "default", generate_pf.py with its default options;
+             "options", with other options; "outside", a tool outside this package, such as
+             the development package's targeted solves)
   polytopes  one row per polytope of data/polys{n}: h11, index, h21, vertices, favorable,
              lattice_index, glsm_id (empty when not favorable), representative (the one
              polytope of its class that was solved), status of its class
@@ -42,6 +45,8 @@ THE TEXT VIEW pf_h11_{n}.txt, one block per class:
     chart      [[...], ...]            the rows l^(a) of the operators' coordinates z_a
     polytopes  2: #17 h21=52 [[1, 0, 0, 0], ...]; #203 h21=40 [...]
     op 1       (order 2, z-degree 1, 12 terms)  θ0^2 - z0*(...)
+The GLSM line ends with "(other options)" or "(found by a tool outside toricpf)" when the
+record is not from a default run (its provenance).
 """
 from __future__ import annotations
 
@@ -50,7 +55,7 @@ import json
 import os
 from pathlib import Path
 
-from _common import OUTPUTS, atomic_write, last_records, stop_on_signals
+from _common import OUTPUTS, atomic_write, last_records, provenance, stop_on_signals
 
 TABLES = ("glsms", "polytopes", "operators")
 JSON_COLUMNS = {"glsms": ("orders", "polytopes", "glsm", "charges", "negative", "dims", "first_K"),
@@ -119,7 +124,7 @@ def tables(n: int, out_dir=OUTPUTS) -> dict:
             "finished": r.get("finished"), "git": env.get("git"),
             "pf_ideal": env.get("toricpf") or env.get("pf_ideal"),
             "markov": _markov(env),
-            "error": r.get("error")})
+            "error": r.get("error"), "provenance": provenance(r)})
         for k, terms in enumerate(r.get("basis_terms") or (), 1):
             basis = r.get("basis") or []
             o_rows.append({"h11": n, "glsm_id": r["glsm_id"], "op": k,
@@ -169,7 +174,7 @@ _INTS = {"glsms": ("h11", "rank_bound", "c3", "c3_kappa", "n_basis", "n_polytope
 _BOOLS = {"glsms": ("proven", "filled"), "polytopes": ("favorable", "representative"), "operators": ()}
 _STRS = {"glsms": ("glsm_id", "status", "route", "closing_rung", "proven_rung", "goal", "seeds_needed",
                    "capped", "last_resort", "ladder_order", "certify", "fingerprint", "mori_cone", "finished", "git",
-                   "pf_ideal", "markov", "error"),
+                   "pf_ideal", "markov", "error", "provenance"),
          "polytopes": ("glsm_id", "status"),
          "operators": ("glsm_id", "operator")}
 
@@ -208,6 +213,9 @@ def text(n: int, out_dir=OUTPUTS) -> str:
             k = r["n_basis"]
             head += f"  {k} operator{'s' if k != 1 else ''}, orders {r.get('orders')}"
         head += f"  {r.get('seconds', '-')} s"
+        how = provenance(r)
+        if how != "default":
+            head += "  (other options)" if how == "options" else "  (found by a tool outside toricpf)"
         out.append(head)
         if r.get("glsm"):
             out.append(f"  glsm       {json.dumps(r['glsm'])}")

@@ -24,9 +24,12 @@ false operator (or from the theorems' hypotheses failing), so it is reported as 
 is a proven record that holds no operators or no charges (nothing to re-prove).
 
 One JSON line per class goes to --out (default: verify_records.jsonl in the ledger's folder,
-which no ledger reader takes for a ledger). A rerun skips the classes already in it (--rerun
-does them again). At the end comes a summary; the exit status is 1 if a record fails, 0 if all
-agree.
+which no ledger reader takes for a ledger); since 1.0.0rc3 it names the record it verified
+(`record_finished_ts`, the record's finished_ts). A rerun skips the classes whose current record
+is already verified there (--rerun does them again); a class whose current record is newer than
+its line (merge_ledgers.py brought in a record from a retry or from another tool) is verified
+again. results_table.py counts a proven record as re-proven only by a line naming it. At the
+end comes a summary; the exit status is 1 if a record fails, 0 if all agree.
 """
 import argparse
 import json
@@ -144,7 +147,8 @@ def _init():
 def verify(rec: dict, seed: int = 20261110, K_max: int = 6, certify: bool = True) -> dict:
     t0 = time.perf_counter()
     if not rec.get("basis_terms") or not rec.get("charges"):    # nothing to re-prove: a failure
-        return {"glsm_id": rec.get("glsm_id"), "h11": rec.get("h11"), "verdict": "not proven",
+        return {"glsm_id": rec.get("glsm_id"), "h11": rec.get("h11"),
+                "record_finished_ts": rec.get("finished_ts"), "verdict": "not proven",
                 "agrees": False, "seconds": 0.0,
                 "record": {k: rec.get(k) for k in ("status", "route", "rank_bound", "dims", "filled")},
                 "problems": ["the record holds no operators or no charges: nothing to re-prove"]}
@@ -156,7 +160,8 @@ def verify(rec: dict, seed: int = 20261110, K_max: int = 6, certify: bool = True
     h = len(charges)
     ops = [{(tuple(int(x) for x in a), tuple(int(x) for x in b)): int(c) for a, b, c in terms}
            for terms in rec["basis_terms"]]
-    out = {"glsm_id": rec["glsm_id"], "h11": rec.get("h11"), "n_basis": len(ops),
+    out = {"glsm_id": rec["glsm_id"], "h11": rec.get("h11"),
+           "record_finished_ts": rec.get("finished_ts"), "n_basis": len(ops),
            "record": {k: rec.get(k) for k in ("status", "route", "rank_bound", "dims", "filled")}}
     failed = []
     if certify:
@@ -196,8 +201,16 @@ def _job(rec, seed, K_max, certify):
     try:
         return verify(rec, seed=seed, K_max=K_max, certify=certify)
     except Exception as e:                       # noqa: BLE001 -- reported as a failure
-        return {"glsm_id": rec.get("glsm_id"), "h11": rec.get("h11"), "verdict": "error",
+        return {"glsm_id": rec.get("glsm_id"), "h11": rec.get("h11"),
+                "record_finished_ts": rec.get("finished_ts"), "verdict": "error",
                 "agrees": False, "error": f"{type(e).__name__}: {e}"[:500]}
+
+
+def _same_record(line: dict, rec: dict) -> bool:
+    """1.0.0rc3: whether a line of --out verified this very record (its finished_ts), not an
+    earlier record of the class (a record merged in later from a retry or from another tool);
+    a line written before 1.0.0rc3 names no record, and counts for none."""
+    return "record_finished_ts" in line and line["record_finished_ts"] == rec.get("finished_ts")
 
 
 def select(path, only=None, sample=None, seed=0) -> list:
@@ -231,6 +244,7 @@ def main(argv=None):
     out = Path(a.out) if a.out else (led if led.is_dir() else led.parent) / "verify_records.jsonl"
     recs = select(led, [x.strip() for x in a.only.split(",")] if a.only else None, a.sample,
                   a.seed)
+    current = {r["glsm_id"]: r for r in recs}
     done = {}
     if out.exists() and not a.rerun:
         for line in out.read_text().splitlines():
@@ -239,6 +253,7 @@ def main(argv=None):
             except json.JSONDecodeError:
                 continue
             done[r.get("glsm_id")] = r
+    done = {g: v for g, v in done.items() if g in current and _same_record(v, current[g])}
     todo = [r for r in recs if r["glsm_id"] not in done]
     print(f"{len(recs)} proven records selected; {len(recs) - len(todo)} already in {out}; "
           f"{len(todo)} to verify on {a.cores} process{'es' if a.cores > 1 else ''}", flush=True)
