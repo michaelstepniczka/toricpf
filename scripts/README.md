@@ -37,7 +37,7 @@ For each h11 it runs three steps, and writes the report over all of them at the 
 | `scan_report.py` | records of h11 = n..m → `../outputs/scan_report.md` | the diagnostics of the run in one file (below) |
 
 `_common.py` holds what they share, including the reader of the polytope lists. It takes
-`fetch_ks.py`'s blocks (`# h11=… favorable=… index=…`, then one vertex per line), the
+blocks of `data/` (`# h11=… favorable=… index=…`, then one vertex per line), the
 PALP / Kreuzer–Skarke format (`4 5  M:… N:… H:…`, then the matrix), and vertex lists in
 brackets: JSON, Python lists or tuples, or numpy's printout (`array([...])`, `np.int64(1)`,
 with or without commas), one polytope per line or all of them in one list. Without a
@@ -51,8 +51,8 @@ folder with the Kreuzer–Skarke lists:
 ```
 toricpf/                  the repository
   src/toricpf/            the package, its modules called whatever you like
-  data/                   polys1.txt, polys2.txt, ...  (fetch_ks.py writes them into the
-                          folder it is run from)
+  data/                   polys1.txt, ..., polys7.txt, the Kreuzer-Skarke lists (their format
+                          in data/README.md)
   scripts/                this folder: generate_pf, glsm_classes.py, generate_pf.py,
                           pf_outputs.py, _common.py, README.md
   outputs/                README.md and .gitignore; the scripts add h11_1/, h11_2/, ..., logs/
@@ -384,7 +384,8 @@ L = to_operator(ops.terms[0])      # a PFOperator again
 `load()` rebuilds from the ledger whenever the tables are older, so it never returns stale
 data. The operators are written in the coordinates of the MUM chart in the `charges` column
 (rows ℓ^(a), origin column first); `glsm` is the canonical name of the class, not a chart.
-`export_dmodules.py records.jsonl` hands the bases to Macaulay2 and Mathematica unchanged.
+`toricpf.export` (`to_macaulay2`, `to_mathematica`) takes a record's `basis_terms` as they
+are and writes them for Macaulay2 and Mathematica.
 
 ## Options of generate_pf.py
 

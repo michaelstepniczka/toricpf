@@ -126,7 +126,8 @@ def test_chart_hop_decision_x30(monkeypatch):
     census chart 1 (support rays 180 -> 112), so the search hops before the first lattice power
     -- here into a stand-in for the second solve, which gets that chart, the three operators
     (labelled) and arguments solve() accepts.  4ti2's Markov basis, where it is installed, makes
-    other toric rungs, and X30 did not hop on the user's machine (r3.10j.1): so it is taken out."""
+    other toric rungs, and X30 did not hop on the development machine (r3.10j.1): so it is taken
+    out."""
     import inspect
     from types import SimpleNamespace
 

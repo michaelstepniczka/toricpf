@@ -30,7 +30,8 @@ def _canon(m):
 @pytest.mark.parametrize("case", CASES[:2], ids=lambda c: c["id"])
 def test_exact_scan_is_4ti2s_box(case):
     """On classes where the box scan keeps vectors that are not Graver elements, the exact scan
-    keeps exactly 4ti2's elements with max |m_a| <= 3 (fixtures from N0's export)."""
+    keeps exactly 4ti2's elements with max |m_a| <= 3 (fixtures from an export of 4ti2's Graver
+    bases, 2 Nov)."""
     Q = case["charges"]
     raw = graver_elements_scan(Q, 3)
     exact = graver_elements_scan(Q, 3, exact=True)

@@ -5,8 +5,8 @@ the bounds with their fallback.
 The search may skip a run of h-subsets only when none of them is a chart, so its list must be
 the walk's: checked on every stored hypersurface model (all charts, input scrambled), and on
 h11 = 5 classes whose candidate lists are shuffled so that the first chart lies deep in the
-order (fixed seeds). The h11 = 6 classes are those of N7's sample whose chart setup stopped
-(3 GB or 900 s, research item 8): their CYTools charge matrices and Mori rays."""
+order (fixed seeds). The h11 = 6 classes are those of a 200-class h11 = 6 sample whose chart
+setup stopped (3 GB or 900 s): their CYTools charge matrices and Mori rays."""
 import json
 import random
 from pathlib import Path
@@ -114,8 +114,8 @@ def test_candidate_list_is_the_old_list():
 
 @pytest.mark.parametrize("gid", ["6c274a42cfd6", "77c21b612a2a"])
 def test_stopped_h11_6_classes(gid):
-    """N7's export stopped these in the chart search (900 s; 3.3 GB within 5 s): chart 0 now in
-    a handful of nodes, and the same chart as the prototype found."""
+    """The sample's export stopped these in the chart search (900 s; 3.3 GB within 5 s): chart 0
+    now in a handful of nodes, and the same chart as a prototype of the search found."""
     case = CASES["h6"][gid]
     st = {}
     (X, L), = mum_bases(case["charges"], case["mori_rays"], limit=1, stats=st)

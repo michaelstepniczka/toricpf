@@ -315,9 +315,9 @@ def test_min_degree_chart_in_solve():
 
 
 def test_default_mum_chart():
-    """solve(mum_chart=None), the release's default: min_degree's chart for a polytope or a
-    CalabiYau with basis 0, at every h11 since release patch 4 (B5); census chart 0 for
-    charges= (the caller's coordinates) and with basis=; the chart taken is in params."""
+    """solve(mum_chart=None), the default: min_degree's chart for a polytope or a CalabiYau
+    with basis 0, at every h11 since 4 Nov; census chart 0 for charges= (the caller's
+    coordinates) and with basis=; the chart taken is in params."""
     from toricpf.driver import MIN_DEGREE_FROM_H11, default_mum_chart
     assert MIN_DEGREE_FROM_H11 == 1
     assert [default_mum_chart(h, from_polytope=True) for h in (1, 2, 5, 6, 7, 14)] == \

@@ -2249,9 +2249,10 @@ except ImportError:                                  # optional
 # 'normaliz' -- PyNormaliz (12x faster than mm5's Fourier-Motzkin on THIN5's Graver box);
 # 'both' -- compute both, raise if they differ, use Fourier-Motzkin's; 'auto' -- Normaliz
 # when PyNormaliz imports, else Fourier-Motzkin.  r3.11.77: 'fm' is the default (it was 'auto').
-# On 40 h11 = 5 classes (10 Nov, the user's machine) it cost x0.99 of Normaliz's time in all
-# (x0.90 on the geometry), with the same peak memory and the same results, and 'both' found no
-# region where the two disagree -- so no proof needs to rest on Normaliz (M3 of the reviews).
+# On 40 h11 = 5 classes (10 Nov, the development machine) it cost x0.99 of Normaliz's time in
+# all (x0.90 on the geometry), with the same peak memory and the same results, and 'both' found
+# no region where the two disagree -- so no proof needs to rest on Normaliz, whose coset lists
+# nothing here checks (a missing coset would leave no trace in a record).
 GEOMETRY = "fm"
 GEO_STATS = {"normaliz": 0, "empty": 0, "fm": 0, "fallback": 0, "checked": 0}   # this process
 

@@ -88,7 +88,7 @@ Run:  python examples_hulek_verrill.py          n = 1, 2, 3 (a few seconds)
 from anywhere the Picard-Fuchs code imports: the package toricpf when it imports, whatever it calls
 its modules (the one defining PFIdeal, the one defining solve(), the one defining certify_fast), else
 the loose files pf_ideal.py, pf_ideal_polytope.py, pf_multimodular.py next to this one.  In the
-repository: examples/, beside examples_p1four.py.
+repository: examples/.
 Routes for n = 3, same answer:
   run_solve()     solve(charges=..., mori_rays=..., negative=(0, 1)) from a deliberately scrambled
                   lattice basis: it must find the MUM chart (the P^1 classes) itself

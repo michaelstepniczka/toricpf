@@ -102,7 +102,7 @@ def main():
     ap.add_argument("--workers", default="0", help="multimodular workers inside the solve: 0 or auto")
     ap.add_argument("--mum-chart", choices=("census", "min_degree", "cones"), default=None,
                     help="the MUM chart (default: solve's, 'min_degree'): 'census' (chart 0, the "
-                         "chart of the release's h11 <= 5 ledgers), 'min_degree' (r3.10i, "
+                         "chart of the h11 <= 5 ledgers computed before 4 Nov), 'min_degree' (r3.10i, "
                          "the census chart of smallest degree on the period's "
                          "support; --charts ranks them) or 'cones' (r3.10l, experimental: one "
                          "chart from the simplicial cones of Kahler rays around -K_V, no census)")

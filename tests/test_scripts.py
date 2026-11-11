@@ -101,7 +101,7 @@ def test_every_script_puts_its_checkout_first():
     itself, through _common.import_pf, or through a sibling script it imports at module level
     that does -- so that a worktree's script runs the worktree's code, not the installed package
     of the main checkout.  compare_mathematica.py (and two scripts of the development
-    package) did not before release patch 4 (the sandbox's PYTHONPATH hid it)."""
+    package) did not before 4 Nov (the test environment's PYTHONPATH hid it)."""
     import re
     files = {p.stem: p.read_text() for p in SCRIPTS.glob("*.py")}
     imports = re.compile(r"^(?:from|import)\s+([A-Za-z_]\w*)", re.M)      # module level only
@@ -393,9 +393,9 @@ def test_partial_records(tmp_path):
     write(st | {"route": "filtration", "dims": {2: (3, 3), 3: (10, 10)}})
     out = gp._with_checkpoint({"status": "crashed", "exitcode": -9}, ck)
     assert (out["status"], out["filled"]) == ("proven", True) and out["exitcode"] == -9
-    # r3.11.76 (M1 of the reviews of 10 Nov): an error is never made proven by its checkpoint
+    # r3.11.76: an error is never made proven by its checkpoint
     # -- the exception can be the one withdrawing the proof (Theorem 'cz': hypotheses fail) --
-    # but it keeps the operators; nor is a checkpoint whose basis awaits certificates (M8)
+    # but it keeps the operators; nor is a checkpoint whose basis awaits certificates
     write(st | {"route": "rank", "proven_rung": "Mori degree <= 1", "rank_bound": 4})
     out = gp._with_checkpoint({"status": "error", "error": "RuntimeError: ... hypotheses fail"}, ck)
     assert (out["status"], out["proven"], out["route"]) == ("error", False, None)
@@ -515,9 +515,9 @@ def test_merge_ledgers(tmp_path, capsys):
 
 
 def test_merge_ledgers_refusals(tmp_path, capsys):
-    """r3.11.76 (the reviews of 10 Nov): no record of another h11 (M4: a wrong --into put h11 = 7
-    records into h11 = 6), no class the target's glsm_classes.json does not list, and no proof
-    that cannot be trusted (M1, M2) is merged; each is reported with its reason."""
+    """r3.11.76: no record of another h11 (a wrong --into had put h11 = 7 records into
+    h11 = 6), no class the target's glsm_classes.json does not list, and no proof that cannot
+    be trusted (_common.proof_problems) is merged; each is reported with its reason."""
     import merge_ledgers as ml
     d = tmp_path / "h11_6"
     d.mkdir()
@@ -529,8 +529,8 @@ def test_merge_ledgers_refusals(tmp_path, capsys):
             _rec("b" * 12, h11=6, dims=D6),                                 # listed: merged
             _rec("c" * 12, h11=7, dims={"2": [21, 21], "3": [104, 104]}),  # another h11
             _rec("f" * 12, h11=6, dims=D6),                                 # not listed
-            _rec("a" * 12, h11=6, dims=D6, rank_bound=12, ts=9.0),         # M2: a lower bound
-            _rec("b" * 12, h11=6, dims=D6, ts=9.0, partial={"killed": "error"})]   # M1
+            _rec("a" * 12, h11=6, dims=D6, rank_bound=12, ts=9.0),         # bound < 2h+2
+            _rec("b" * 12, h11=6, dims=D6, ts=9.0, partial={"killed": "error"})]   # an error
     src = tmp_path / "src.jsonl"
     src.write_text("".join(json.dumps(r) + "\n" for r in recs))
     t = ml.merge([src], d)
@@ -543,16 +543,16 @@ def test_merge_ledgers_refusals(tmp_path, capsys):
     bad = tmp_path / "bad.jsonl"
     bad.write_text("".join(json.dumps(r) + "\n" for r in recs[4:]))
     assert ml.merge([bad], d, verbose=False)["refused"] == 2
-    assert _common.proof_problems(recs[4]) == ["rank bound 12 < 2h+2 = 14 (M2)"]
-    assert _common.proof_problems(recs[5]) == ["proven from a checkpoint after an error (M1)"]
+    assert _common.proof_problems(recs[4]) == ["rank bound 12 < 2h+2 = 14"]
+    assert _common.proof_problems(recs[5]) == ["proven from a checkpoint after an error"]
     assert _common.proof_problems(_rec("x", h11=6, dims={"2": [16, 15]})) == [
-        "S_2 16/15, Theorem 'cz' says 15 (M2)"]
+        "S_2 16/15, Theorem 'cz' says 15"]
     assert _common.proof_problems(recs[0]) == []
     assert _common.proof_problems(_rec("x", status="timeout")) == []
 
 
 def test_merge_ledgers_reads_an_interrupted_tail(tmp_path, capsys):
-    """r3.11.76 (M5): a run_tail.py out-dir is read from its out_<id>.jsonl -- an interrupted run
+    """r3.11.76: a run_tail.py out-dir is read from its out_<id>.jsonl -- an interrupted run
     has no records_merged.jsonl (or one from an earlier run), and its records_<id>.jsonl are
     the copies of its input, so a merge from it appended nothing."""
     import merge_ledgers as ml
@@ -584,7 +584,7 @@ def test_scan_report_flags_proofs_that_cannot_be_trusted(tmp_path):
     recs = [_rec("a" * 12), _rec("b" * 12, partial={"killed": "error"})]
     text = scan_report.report([1], _ledger(tmp_path, recs))
     assert "**1 proven records that cannot be trusted**" in text
-    assert "| bbbbbbbbbbbb | ? | proven from a checkpoint after an error (M1) | S_2 1/1 |" in text
+    assert "| bbbbbbbbbbbb | ? | proven from a checkpoint after an error | S_2 1/1 |" in text
     assert "cannot be trusted" not in scan_report.report([1], _ledger(tmp_path / "ok", recs[:1]))
 
 
@@ -608,7 +608,7 @@ def _verify_case(tmp_path):
 
 
 def test_verify_records(tmp_path, capsys):
-    """scripts/verify_records.py (r3.11.77; M16 of the reviews of 10 Nov): each proven record
+    """scripts/verify_records.py (r3.11.77): each proven record
     re-proven from its own lines -- certificates with Fourier-Motzkin, the dims and the rank
     bound by the script's own algebra at fresh points.  A changed coefficient fails its
     certificate; a dropped operator leaves the filtration short and the bound open; a second
@@ -658,7 +658,7 @@ def test_audit_proofs(tmp_path, capsys):
     t = ap.audit(tmp_path)
     out = capsys.readouterr().out
     assert (t["files"], t["records"], t["proven"], len(t["flagged"])) == (1, 4, 3, 2)
-    assert "FLAG cccccccccccc (h11 = 6)" in out and "after an error (M1)" in out
+    assert "FLAG cccccccccccc (h11 = 6)" in out and "proven from a checkpoint after an error" in out
     assert "rank certificate 16 on the filled filtration" in out
     assert out.rstrip().endswith("2 proven records flagged")
 

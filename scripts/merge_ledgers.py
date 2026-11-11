@@ -20,17 +20,17 @@ not hold records.jsonl).
 r3.11.38: it replaces the copy one-liners of the tail runs (`python -c "... L(...) ..."`), whose
 "last line wins" depended on the order of the files.
 
-r3.11.76 (the reviews of 10 Nov) -- what is not merged, each with its reason:
+r3.11.76 -- what is not merged, each with its reason:
 - a "proven" record that cannot be trusted (_common.proof_problems: made proven from a
   checkpoint after an error, a rank bound below 2h+2, an order above the target of Theorem 'cz', or
-  uncertified operators; M1, M2);
+  uncertified operators);
 - a record of another h11 than the target's (from the target's records, else its
   glsm_classes.json, else its folder's name h11_N), and a class the target has no record of
-  unless its glsm_classes.json lists it, or --new (M4: a wrong --into had put h11 = 7 records
+  unless its glsm_classes.json lists it, or --new (a wrong --into had once put h11 = 7 records
   into h11 = 6).
 An out-dir of per-class ledgers is read from its out_<id>.jsonl, not from records_merged.jsonl,
 which an interrupted run never writes (or leaves from an earlier run), and not from its records_*.jsonl,
-which are the copies of its input (M5: such a merge appended nothing).
+which are the copies of its input (such a merge had appended nothing).
 """
 import argparse
 import json

@@ -587,7 +587,7 @@ def test_forced_factors_of_the_stored_operators(name, forced):
 
 def test_divides_takes_flint_integers():
     """The forced-factor checks read the coefficients python-flint gives them: fmpz, which
-    Fraction() refuses (8 failures on the user's machine, 31 Oct; the stand-in's fmpz is an int).
+    Fraction() refuses (8 failures with real python-flint, 31 Oct; a pure-Python stand-in's fmpz is an int).
     _divides on the octic's operators with flint-like coefficients agrees with plain integers."""
     with pytest.raises(TypeError):
         Fraction(_FlintLikeInt(-4))

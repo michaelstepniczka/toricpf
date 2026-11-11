@@ -231,10 +231,10 @@ def report_h11(n: int, recs: dict, *, slowest: int = 10, max_rows: int = 25) -> 
 
     untrusted = [(r, p) for r in R for p in [proof_problems(r)] if p]
     if untrusted:
-        L += [f"**{len(untrusted)} proven records that cannot be trusted** (r3.11.76, the "
-              f"reviews of 10 Nov: made proven from a checkpoint after an error, a rank bound "
-              f"below 2h+2, an order above the target of Theorem 'cz', or uncertified operators; "
-              f"solve() now stops on these, so rerun the classes):", ""]
+        L += [f"**{len(untrusted)} proven records that cannot be trusted** (made proven from a "
+              f"checkpoint after an error, a rank bound below 2h+2, an order above the target of "
+              f"Theorem 'cz', or uncertified operators; solve() stops on these since r3.11.76, "
+              f"so rerun the classes):", ""]
         L += _capped(["glsm_id", "representative", "why", "dims"],
                      [(r["glsm_id"], _rep(r), "; ".join(p), _dims(r)) for r, p in untrusted],
                      max_rows)
@@ -352,7 +352,7 @@ def report_h11(n: int, recs: dict, *, slowest: int = 10, max_rows: int = 25) -> 
     if kept:                                # --partial-records (r3.11.37)
         L += [f"with --partial-records: {len(kept)} of them kept the operators found "
               f"({sum(int(r.get('n_basis') or 0) for r in kept)} in all) -- "
-              f"`triage.py LEDGER --status timeout,crashed,error`, then `run_tail.py` on them", ""]
+              f"a later run can start from them (solve(known_ops=...) in the record's chart)", ""]
     L += _capped(head, [tuple(row) for row in rows], max_rows)
     return L
 

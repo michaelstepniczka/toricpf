@@ -37,7 +37,5 @@ chart is not the census's chart 0), timings (`setup_seconds`, `ladder_seconds`, 
 versions (`environment`: the git revision and the source hash) and the options used (`options`
 as given, `params` with solve's defaults resolved).
 
-The h11 = 1-4 ledgers of 22 Oct (r3.4) were tracked as `outputs_old/` until the release's
-clean-up; git's history keeps them (commit f0426b2). Ledgers are not tracked (h11 = 4's was
-19 MB in October, h11 = 5's is several times larger): the published ones are named in the
-README.
+Ledgers are not tracked (h11 = 4's was 19 MB in October, h11 = 5's is several times larger):
+the published ones are named in the README.

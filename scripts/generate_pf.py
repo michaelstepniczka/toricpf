@@ -83,7 +83,7 @@ SAFETY UNDER PARALLEL COMPUTE
 A RECORD has the class (id, h11, glsm_id, glsm, polytopes, representative), the outcome
 (status: proven / not proven / error / timeout / crashed; route, rank_bound, c3, dims), the
 C(z)-basis (basis: readable strings, z to the left of theta; basis_terms: exact
-[[z-exponent, theta-exponent, "coefficient"]] lists, the format export_dmodules.py reads),
+[[z-exponent, theta-exponent, "coefficient"]] lists, the format toricpf.export reads),
 the chart the operators are written in (charges, with origin column first; negative), the
 Mori rays in that chart, the ladder, seconds, warnings, the versions and the options; and
 (r3.11.37) peak_rss_mb, the worker's peak resident memory after the class, with peak_rss =
@@ -185,11 +185,10 @@ def _maxrss_mb() -> float | None:
 # renamed).  The parent merges it into a timeout, crash or error record (`partial` says so);
 # a checkpoint whose route is "rank" or "filtration" makes a timeout or crash record proven
 # (filled only with "filtration"), as --goal proof would have kept it.  The file is removed once
-# recorded.  r3.11.76 (M1 of the reviews of 10 Nov): never an error record -- the solve raised,
-# and its exception can be the one that withdraws the proof (the hypotheses of Theorem 'cz'
-# failing, a tripwire): it keeps the operators, as partial, but stays an error; nor a
-# checkpoint whose basis still holds known operators awaiting their certificates (M8; the
-# driver no longer states a route then).
+# recorded.  r3.11.76: never an error record -- the solve raised, and its exception can be the
+# one that withdraws the proof (the hypotheses of Theorem 'cz' failing, a tripwire): it keeps
+# the operators, as partial, but stays an error; nor a checkpoint whose basis still holds known
+# operators awaiting their certificates (the driver no longer states a route then).
 
 def _checkpoint_record(state: dict) -> dict:
     """The JSON of solve(checkpoint=...)'s state: the record fields of the operators found."""
@@ -942,9 +941,9 @@ def main():
     ap.add_argument("--mum-chart", choices=("census", "min_degree", "cones"), default=None,
                     help="solve(mum_chart=...); by default solve's choice: 'min_degree' (polytope "
                          "classes; charge-matrix classes keep their own chart). 'census' the first "
-                         "MUM chart found by enumeration, the chart of the release's h11 <= 5 "
-                         "ledgers (searched depth first since r3.10l, the same chart); "
-                         "'min_degree' (r3.10i, the default since the release) of the first 200 census "
+                         "MUM chart found by enumeration, the chart of the h11 <= 5 ledgers "
+                         "computed before 4 Nov (searched depth first since r3.10l, the same chart); "
+                         "'min_degree' (r3.10i, the default since 4 Nov) of the first 200 census "
                          "charts the one of smallest degree on the period's support; 'cones' (r3.10l, "
                          "EXPERIMENTAL) one chart from the simplicial cones of Kahler rays around "
                          "-K_V, the least support degree, no census "
@@ -956,7 +955,8 @@ def main():
     ap.add_argument("--census-max-points", type=int, default=None,
                     help="solve(census_max_points=...), r3.10l: the most parallelepiped points "
                          "(counted with repetition) the MUM chart census may build; default no bound "
-                         "(h11 = 5's largest proven class has 74322, N7's finished h11 = 6 ones "
+                         "(h11 = 5's largest proven class has 74322, the finished ones of a "
+                         "200-class h11 = 6 sample "
                          "up to 22707)")
     ap.add_argument("--census-max-nodes", type=int, default=None,
                     help="solve(census_max_nodes=...), r3.10l: the most nodes the census's "
@@ -1073,7 +1073,7 @@ def main():
                 chart_fallback=a.chart_fallback, census_max_points=a.census_max_points,
                 census_max_nodes=a.census_max_nodes, macaulay_max=a.macaulay_max,
                 macaulay_degree=a.macaulay_degree)
-    if a.partial_records is not False:       # r3.11.37; the default since r3.11.79 (batch 4)
+    if a.partial_records is not False:       # r3.11.37; the default since r3.11.79
         opts["partial_records"] = True
     if a.handover is not None:               # recorded only when asked for
         handover_hook(a.handover)            # fails here, before any worker starts, if wrong

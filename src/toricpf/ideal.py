@@ -327,8 +327,7 @@ def _sub(e, f):
 def _fz(c) -> fmpz:
     """Coefficient -> fmpz: int, fmpz, numpy / sympy integers, integer strings, and floats or
     rationals of integral value.  Anything else raises -- r3.11.76: int() had truncated a
-    non-integral Fraction (7/2 -> 3) silently, where a float raised (B-F-10 of the reviews of
-    10 Nov)."""
+    non-integral Fraction (7/2 -> 3) silently, where a float raised."""
     if isinstance(c, fmpz):
         return c
     if type(c) is int:
@@ -4753,9 +4752,9 @@ def graver_elements_scan(charges, bound: int = 3, exact: bool = False) -> list:
     v is one iff no lattice vector u other than 0 and v lies conformally below it (u_j v_j >= 0,
     |u_j| <= |v_j|).  Such u are found by fixing h columns J with Q_J invertible where v is
     smallest, running u_J over prod [0, |v_j|] (signed like v) and keeping the integral
-    m = u_J Q_J^-1 (_conformal_below).  On the N0 export it equals 4ti2's elements in the box
-    in 106 of 106 h11 = 5 classes, the 6 with non-Graver vectors among them, at 0.68 s against
-    the scan's 0.26 s a class (claude/item1/primitive_fix.py, 2 Nov)."""
+    m = u_J Q_J^-1 (_conformal_below).  On an export of 4ti2's Graver bases (2 Nov) it equals
+    4ti2's elements in the box in 106 of 106 h11 = 5 classes, the 6 with non-Graver vectors
+    among them, at 0.68 s against the scan's 0.26 s a class."""
     Q = [tuple(int(x) for x in r) for r in charges]
     h, ncol = len(Q), len(Q[0])
     elems = {}
@@ -5626,8 +5625,8 @@ def mum_bases(charges, mori_rays, negative=(0,), with_sums: bool = False,
     non-saturated sublattice; too few rays left on the face of the Kahler cone that contains
     -K_V) -- the same charts in the same order as search="walk", the numpy-screened walk through
     all h-subsets of r3.7-r3.10j (kept as the reference, and for complete intersections and
-    require_nonpositive_origin=False, where the search does not apply).  On N7's h11 = 6 sample
-    the walk stopped 7 of 200 classes (3 GB, or 900 s); the search finds chart 0 of 4 of them in
+    require_nonpositive_origin=False, where the search does not apply).  On a sample of 200
+    h11 = 6 classes the walk stopped 7 (3 GB, or 900 s); the search finds chart 0 of 4 of them in
     0.01-0.03 s.  max_points: raise ChartSearchTooLarge before building the candidates when
     their parallelepiped points, counted with repetition (census_size), pass it; max_nodes: the
     same when the search passes that many nodes.  `stats` (a dict) receives the census's size
@@ -5731,10 +5730,10 @@ def cone_mum_chart(charges, mori_rays, negative=(0,), tries: int = 50,
        coefficient is positive, the step of least new |det| first) -- every cone stays inside
        the last, so its rays stay nef;
     3. of these, the chart of least support degree, w . (X_1 + ... + X_h) with w the sum of the
-       rays of the period's support cone (the degree min_degree and chart_survey.py minimize),
+       rays of the period's support cone (the degree min_degree minimizes),
        ties to the first; one whose period support is not full-dimensional is skipped.
-    No candidate list, no C(#candidates, h).  On N7's h11 = 6 sample: a valid chart for all 200
-    classes, the 7 the census stopped included (0.1-2.2 s); the support degree below chart 0's
+    No candidate list, no C(#candidates, h).  On a sample of 200 h11 = 6 classes: a valid chart
+    for all 200, the 7 the census stopped included (0.1-2.2 s); the support degree below chart 0's
     in 123 of the 193 others, equal in 64, above in 6.  Hypersurfaces only.  `stats` receives
     the counts."""
     import numpy as np

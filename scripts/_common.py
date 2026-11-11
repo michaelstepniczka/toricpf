@@ -166,13 +166,13 @@ def derived_environment(mods, script, source=None) -> dict:
 # ---------------------------------------------------------------- polytope lists
 
 def polys_file(n: int, data_dir=DATA) -> Path:
-    """data_dir/polys{n}, or polys{n}.txt (what fetch_ks.py writes)."""
+    """data_dir/polys{n}, or polys{n}.txt (the names of data/'s lists)."""
     for name in (f"polys{n}", f"polys{n}.txt"):
         p = Path(data_dir) / name
         if p.is_file():
             return p
     raise FileNotFoundError(f"no polys{n} or polys{n}.txt in {Path(data_dir).resolve()} "
-                            f"(fetch_ks.py writes them)")
+                            f"(data/README.md gives the format)")
 
 
 def _value(s: str):
@@ -185,7 +185,7 @@ def _value(s: str):
 
 
 FORMATS = """the formats read:
-  * fetch_ks.py's blocks: a line '# h11=4 h21=52 ... favorable=True index=17', then one
+  * data/'s blocks: a line '# h11=4 h21=52 ... favorable=True index=17', then one
     vertex per line (integers separated by spaces);
   * PALP / Kreuzer-Skarke: a line '4 5  M:6 5 N:126 5 H:1,101 [-200]', then the matrix, one
     line per coordinate (or one per vertex);
@@ -290,7 +290,7 @@ def _read_palp(path, lines):
 
 def read_polys(path):
     """Yield (meta, vertices) for each polytope in a list, in any of FORMATS.  meta always has
-    'index' (fetch_ks.py's, else the 1-based position in the file); fetch_ks.py's other fields
+    'index' (the header line's, else the 1-based position in the file); the header's other fields
     (h21, favorable, ...) are kept, converted to int / bool where they look like one.  Without
     a 'favorable' field, glsm_classes.py asks CYTools."""
     text = Path(path).read_text()
@@ -388,11 +388,11 @@ def cz_target(h: int, k: int) -> int:
 
 
 def proof_problems(r: dict, soft: bool = False) -> list:
-    """r3.11.76 (M1 and M2 of the reviews of 10 Nov): why a record that says "proven" cannot be
-    trusted, as phrases; [] for a sound one and for any record that is not proven.
-    - it became proven from its checkpoint after an error (M1, generate_pf.py before r3.11.76);
+    """r3.11.76: why a record that says "proven" cannot be trusted, as phrases; [] for a sound
+    one and for any record that is not proven.
+    - it became proven from its checkpoint after an error (generate_pf.py before r3.11.76);
     - its rank bound is below 2h+2, or an order holds more operators than the target of
-      Theorem 'cz', or its target is not the theorem's (M2: a false operator, or the
+      Theorem 'cz', or its target is not the theorem's (a false operator, or the
       hypotheses failing -- solve() stops on these since r3.11.76);
     - operators it lists were not certified.
     With soft=True also a rank certificate on the filled filtration other than 2h+2 (usually a
@@ -401,19 +401,19 @@ def proof_problems(r: dict, soft: bool = False) -> list:
         return []
     out = []
     if (r.get("partial") or {}).get("killed") == "error":
-        out.append("proven from a checkpoint after an error (M1)")
+        out.append("proven from a checkpoint after an error")
     h = r.get("h11")
     if isinstance(h, int) and h >= 2:
         rb = r.get("rank_bound")
         if isinstance(rb, int) and rb < 2 * h + 2:
-            out.append(f"rank bound {rb} < 2h+2 = {2 * h + 2} (M2)")
+            out.append(f"rank bound {rb} < 2h+2 = {2 * h + 2}")
         for k, v in (r.get("dims") or {}).items():
             try:
                 k, found, target = int(k), int(v[0]), int(v[1])
             except (TypeError, ValueError, IndexError):
                 continue
             if found > target or target != cz_target(h, k):
-                out.append(f"S_{k} {found}/{target}, Theorem 'cz' says {cz_target(h, k)} (M2)")
+                out.append(f"S_{k} {found}/{target}, Theorem 'cz' says {cz_target(h, k)}")
     if (r.get("not_certified") or 0) > 0:
         out.append(f"{r['not_certified']} operators not certified")
     if soft and r.get("confirm_mismatch") is not None:

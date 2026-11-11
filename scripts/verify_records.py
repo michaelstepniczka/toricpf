@@ -1,5 +1,4 @@
-"""verify_records.py -- re-prove proven records from their own lines (r3.11.77; M16 of the
-reviews of 10 Nov).
+"""verify_records.py -- re-prove proven records from their own lines (r3.11.77).
 
     python verify_records.py ../../toricpf/outputs/h11_5 --cores 4
     python verify_records.py ../../toricpf/outputs/h11_5 --sample 50
@@ -8,8 +7,7 @@ reviews of 10 Nov).
 Each class's current record (the newest over the folder's records*.jsonl) that says "proven" is
 checked from `charges`, `negative` and `basis_terms` alone -- nothing of the run that wrote it:
 1. every listed operator is certified again, with the Fourier-Motzkin geometry: certify_fast
-   with geometry "fm", the reference certificate region by region, so no step rests on Normaliz
-   (M3);
+   with geometry "fm", the reference certificate region by region, so no step rests on Normaliz;
 2. the C(z)-dimensions of S_k for k = 2, 3 (and the higher orders the record has) are computed
    from the listed operators at two random points modulo two primes, both chosen afresh, by this
    script's own code. That code (theta-multiples, evaluation, ranks mod p) shares nothing with
@@ -19,7 +17,7 @@ checked from `charges`, `negative` and `basis_terms` alone -- nothing of the run
 
 A point can only make S_k smaller and the rank bound larger, so a bad point can lose a proof here
 but never make one. A dimension above its target, or a bound below 2h+2, can only come from a
-false operator, so it is reported as a failure (M2).
+false operator (or from the theorems' hypotheses failing), so it is reported as a failure.
 
 One JSON line per class goes to --out (default: verify_records.jsonl in the ledger's folder,
 which no ledger reader takes for a ledger). A rerun skips the classes already in it (--rerun
@@ -174,8 +172,8 @@ def verify(rec: dict, seed: int = 20261110, K_max: int = 6, certify: bool = True
     filled = all(v == cz_target(h, k) for k, v in best_dims.items() if k <= 3 or h == 1)
     out["filled"] = filled
     out["problems"] = ([f"{len(failed)} operators fail their certificate"] if failed else []) \
-        + [f"S_{k} above its target (M2)" for k in over] \
-        + ([f"rank bound {bound} < 2h+2 = {2 * h + 2} (M2)"] if low else [])
+        + [f"S_{k} above the target of Theorem 'cz'" for k in over] \
+        + ([f"rank bound {bound} < 2h+2 = {2 * h + 2}"] if low else [])
     proven = not failed and not over and not low and (filled or bound == 2 * h + 2)
     out["verdict"] = "proven" if proven else "not proven"
     out["agrees"] = proven == (rec.get("status") == "proven")

@@ -39,9 +39,9 @@ GRAVER_WHOLE_MODES = ("off", "rung", "cut")     # solve(graver_whole=...), r3.10
 LATTICE_BASES = ("box", "whole", "auto")        # solve(lattice_base=...), r3.10k (b')
 MUM_CHARTS = ("census", "min_degree", "cones")   # solve(mum_chart=...)
 # solve(mum_chart=None) takes min_degree's chart from this h11 on, for a polytope or a CalabiYau
-# (B5, 3 Nov: every one of its 420 classes proven, in 0.64 of chart 0's time, 0.75 with the cost
-# ladder).  1 since release patch 4 (4 Nov): every h11.  The release's h11 = 1-5 ledgers were
-# computed in census chart 0, which mum_chart="census" (--mum-chart census) reproduces.
+# (a benchmark of 420 h11 = 5 classes, 3 Nov: every one proven, in 0.64 of chart 0's time, 0.75
+# with the cost ladder).  1 since 4 Nov: every h11.  The h11 = 1-5 ledgers computed before that
+# are in census chart 0, which mum_chart="census" (--mum-chart census) reproduces.
 MIN_DEGREE_FROM_H11 = 1
 
 
@@ -50,7 +50,7 @@ def default_mum_chart(h, *, from_polytope, basis=0):
     (from_polytope) with h11 = h >= MIN_DEGREE_FROM_H11 (1: every h11) and basis 0, else
     "census".  With charges= the caller's own chart is kept (known_ops, rungs and basis= are in
     its coordinates, and the chart hop's second solve relies on it).  mum_chart="census"
-    reproduces the release's h11 = 1-5 ledgers, computed in census chart 0."""
+    reproduces the h11 = 1-5 ledgers computed before 4 Nov, in census chart 0."""
     if from_polytope and not basis and h >= MIN_DEGREE_FROM_H11:
         return "min_degree"
     return "census"
@@ -553,8 +553,8 @@ def macaulay_level(macaulay) -> int:
             True: 3}.get(macaulay, 3)
 
 
-# r3.11.76 (M2 of the reviews of 10 Nov): the two consistency checks every solve gets for free,
-# which no longer only warn.  Certified annihilators of varpi_0 span at most the target of
+# r3.11.76: the two consistency checks every solve gets for free, which no longer only warn
+# (the "tripwires").  Certified annihilators of varpi_0 span at most the target of
 # Theorem 'cz' in each order, and any set of them generates an ideal inside Ann(varpi_0), whose
 # holonomic rank is 2h+2 (Lemma 'irreducible') -- so a proven upper bound below 2h+2 cannot
 # occur.  Either failing means an operator that does not annihilate the period got in (a
@@ -918,8 +918,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         and I.setup["cz"]["confirm_mismatch"] records the bound, the proof standing on
         the counts of Corollary 'cz'.  r3.11.76: a bound below 2h+2 anywhere, or more
         C(z)-independent annihilators in an order than Theorem 'cz' allows, raises a
-        RuntimeError -- no proof is claimed (M2 of the reviews of 10 Nov).  With
-        initial_forms=True or diagnostics=True the
+        RuntimeError -- no proof is claimed.  With initial_forms=True or diagnostics=True the
         generators the lazy mode left uncertified are certified before the C[z] steps,
         which use every generator (a failure drops the operator;
         cz["dropped_uncertified"] counts them).  The random point of the C(z)-counts is
@@ -1022,19 +1021,19 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
       enter S_K, and fill_box= or a larger macaulay_zdeg / macaulay_K finds them.
 
     mum_chart=None (default) takes "min_degree" for a polytope or a CalabiYau with basis 0,
-    and "census" otherwise (default_mum_chart; since the release of 5 Nov 2026, after B5: chart
-    0's time x0.64 at h11 = 5); with charges= the caller's chart is kept.  The release's h11 =
-    1-5 ledgers were computed in census chart 0: mum_chart="census" reproduces them.
-    params["mum_chart"] records the chart taken.
+    and "census" otherwise (default_mum_chart; since 4 Nov 2026, after a benchmark of 420
+    h11 = 5 classes: chart 0's time x0.64); with charges= the caller's chart is kept.  The
+    h11 = 1-5 ledgers computed before that are in census chart 0: mum_chart="census" reproduces
+    them.  params["mum_chart"] records the chart taken.
     mum_chart="census" computes in mum_bases' chart number `basis`, found by
     enumerating unimodular cones of the Kahler cone (stopping at that chart since r3.7).
     (The "direct" chart, built without enumeration, was removed in r3.11.80: its charts were
     thin, the operators of higher z-degree and the ladder slower.)  "min_degree" (r3.10i; the
-    default since the release): of the first
+    default since 4 Nov): of the first
     ideal.MIN_DEGREE_LIMIT charts of the census -- all MUM charts -- it takes the one of smallest
     degree on the period's support (ideal.min_degree_mum_chart: the smallest total degree of the
-    support cone's rays), chart 0 on ties; I.setup["chart_choice"] records which.  B5 (420 h11 =
-    5 classes, 3 Nov) proved every class with it in 0.64 of chart 0's time.
+    support cone's rays), chart 0 on ties; I.setup["chart_choice"] records which.  On 420
+    h11 = 5 classes (3 Nov) it proved every class in 0.64 of chart 0's time.
     Since r3.10l the census is searched depth first (ideal._lex_mum_bases): the same charts in the
     same order, without walking the h-subsets that cannot hold one.  "cones" (r3.10l,
     EXPERIMENTAL) builds one chart from the simplicial cones of Kahler rays around -K_V
@@ -1085,10 +1084,11 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     when a proof is claimed and it is in the basis then -- a failure is an operator under
     not_certified and no proof, as for any other; a solve that proves nothing certifies
     none of them (cz["known_uncertified"] counts them).  The proof rests on the
-    certificates computed in this solve either way.  For the rounds of the tail
-    (targeted_solve.py --known-certify proof), where every round but the last proves
-    nothing and re-certified the same operators: the setup of c7c9bfc76c05 (h11 = 7, 22
-    known operators of z-degree up to 15) was 477 s, almost all of it certificates.
+    certificates computed in this solve either way.  For the rounds of the tail (the
+    development package's targeted_solve.py --known-certify proof), where every round but
+    the last proves nothing and re-certified the same operators: the setup of c7c9bfc76c05
+    (h11 = 7, 22 known operators of z-degree up to 15) was 477 s, almost all of it
+    certificates.
 
     checkpoint (r3.11.37, draft; default None): a callable, called after every rung of the
     ladder (and after the order-3 search on the last rung) that changed the found operators
@@ -1472,7 +1472,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
 
     def ckpt(name):
         """r3.11.37 (draft): checkpoint(state) after a rung that changed the found operators or
-        the route (see the docstring).  r3.11.76 (M8 of the reviews of 10 Nov): no route is
+        the route (see the docstring).  r3.11.76: no route is
         stated while the basis holds known operators without a certificate (known_certify=
         "proof" certifies them only after the ladder) or with a failed one."""
         if checkpoint is None:

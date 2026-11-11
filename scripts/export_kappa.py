@@ -23,7 +23,7 @@ fine regular star triangulations are tried; the first kappa that passes is kept 
 
 Output: one JSON line per class: glsm_id, h11, polytope index, triangulation, kappa as
 [[a, b, c, "value"], ...] (0-based, a <= b <= c, nonzero entries), c2 (chart basis, or null),
-checks, seconds.  Run it from main's scripts/ (it imports toricpf from ../src like the others).
+checks, seconds.  Run it from scripts/ (it imports toricpf from ../src like the others).
 """
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ def one_class(rec, max_tri, rng):
 
 # ------------------------------------------------------------------ the self-test (no CYTools)
 
-SELFTEST_MODELS = {      # charges (origin column first) and kappa (1-based), as in item 12's models
+SELFTEST_MODELS = {      # charges (origin column first) and kappa (1-based)
     "octic": ([[-4, 0, 0, 1, 1, 1, 1], [0, 1, 1, 0, 0, 0, -2]], {(1, 1, 1): 8, (1, 1, 2): 4}),
     "p1p1p2": ([[-2, 1, 1, 0, 0, 0, 0, 0], [-2, 0, 0, 1, 1, 0, 0, 0], [-3, 0, 0, 0, 0, 1, 1, 1]],
                {(1, 2, 3): 3, (1, 3, 3): 2, (2, 3, 3): 2}),

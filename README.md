@@ -190,9 +190,9 @@ repository when it is ready. The docstrings and docs cite their statements by na
 * `tests/test_multimodular.py`: the multimodular backend against the existing path, setting by
   setting, and PyNormaliz against the built-in polyhedral code (skipped without PyNormaliz).
 
-CI runs the fast tests on every push (Linux, Python 3.10–3.14, once with every extra, once
-with the oldest python-flint allowed, 0.8.0, and once installed with uv), and the slow tests, the
-notebooks and macOS weekly.
+CI runs the fast tests on every push (Linux, Python 3.10, 3.12 and 3.14; once more with every
+extra, once with the oldest python-flint allowed, 0.8.0, and once installed with uv), and the
+slow tests, the notebooks and macOS weekly.
 
 ## Versions
 

@@ -1,11 +1,12 @@
-"""The fixes of the reviews of 10 Nov (r3.11.76; REVIEW_MERGED_10NOV in the project):
-- M2: a failed consistency check stops the solve, so no proof is claimed past it;
-- M8: a checkpoint states no route while a known operator in the basis lacks its certificate;
-- M14: a coefficient is never truncated.
+"""Safeguards on the proofs (r3.11.76-77):
+- a failed consistency check (more C(z)-independent annihilators in an order than Theorem 'cz'
+  allows, or a holonomic rank bound below 2h+2) stops the solve, so no proof is claimed past it;
+- a checkpoint states no route while a known operator in the basis lacks its certificate;
+- a coefficient is never truncated;
+- Fourier-Motzkin is the default certificate geometry, so no proof rests on Normaliz.
 
-M1 (an error record never becomes proven from its checkpoint) is in
-test_scripts.test_partial_records, and M4, M5 and the merge's refusals are in
-test_scripts.test_merge_ledgers_*."""
+That an error record never becomes proven from its checkpoint is tested in
+test_scripts.test_partial_records, and the merge's refusals in test_scripts.test_merge_ledgers_*."""
 from fractions import Fraction
 
 import pytest
@@ -48,9 +49,9 @@ def test_the_dimension_tripwire():
 
 
 def test_a_false_operator_past_a_faulty_certificate_stops_the_solve(monkeypatch):
-    """Reviewer A's A2 (repro_tripwires.py): with every certificate passing (the simulated
-    fault), a false order-2 known operator on the octic was proven -- S_2 2 of 1, rank bound
-    4 < 6, a warning only.  Now the solve stops, and nothing is claimed."""
+    """With every certificate passing (a simulated fault), a false order-2 known operator on the
+    octic used to be proven -- S_2 2 of 1, rank bound 4 < 6, a warning only.  Now the solve
+    stops, and nothing is claimed."""
     import toricpf.multimodular as mm
     F = PFOperator({((0, 0), (1, 1)): 1}, h=2)              # theta_0 theta_1: no annihilator
     assert not certify_annihilation(F, OCTIC["mum_charges"]).ok
@@ -95,7 +96,7 @@ def test_the_octic_still_proves_with_the_tripwires():
 def test_no_route_in_a_checkpoint_while_known_operators_lack_certificates():
     """known_certify="proof" certifies the known operators only after the ladder.  A
     checkpoint before that stated the route, so a timeout there would have made the class
-    proven with operators nobody had certified (M8).  Now the route waits for the
+    proven with operators nobody had certified.  Now the route waits for the
     certificates, and one more state follows them."""
     I0 = solve(charges=TQ, mori_rays=TQ, verbose=False)
     cz0 = I0.setup["cz"]
@@ -129,7 +130,7 @@ def test_coefficients_are_never_truncated():
 
 def test_fm_is_the_default_geometry():
     """r3.11.77: Fourier-Motzkin is the default coset geometry -- the module's GEOMETRY and
-    generate_pf.py's default and flag -- so that no proof rests on Normaliz (M3).  Read from
+    generate_pf.py's default and flag -- so that no proof rests on Normaliz.  Read from
     the sources, since the tests change GEOMETRY as they go."""
     import inspect
     import sys

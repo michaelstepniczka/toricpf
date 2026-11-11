@@ -127,7 +127,7 @@ def _classify_job(job):
 def build(n: int, data_dir=DATA, out_dir=OUTPUTS, cores: int = 1,
           recheck_favorable: bool = False, verbose: bool = True) -> dict:
     """Classify every polytope of data/polys{n}, write outputs/h11_{n}/glsm_classes.json and
-    return its content.  The favorable flag written by fetch_ks.py is trusted unless
+    return its content.  The favorable flag of the list's header lines is trusted unless
     recheck_favorable (files without it are checked with CYTools)."""
     t0 = time.perf_counter()
     src = polys_file(n, data_dir)

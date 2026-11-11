@@ -1,20 +1,21 @@
 """audit_proofs.py -- every proven record under a folder, checked for the faults that could have
-made a proof of a false operator (r3.11.76; the reviews of 10 Nov, M1 and M2).
+made a proof of a false operator (r3.11.76).
 
     python audit_proofs.py ../../toricpf                  (every *.jsonl below it)
     python audit_proofs.py ../../toricpf/outputs/h11_6
 
 A record that says "proven" is flagged (_common.proof_problems, with the soft check) when it
-- became proven from its checkpoint after an error (M1: generate_pf.py before r3.11.76);
+- became proven from its checkpoint after an error (generate_pf.py did this before r3.11.76);
 - has a rank bound below 2h+2, an order above the target of Theorem 'cz', or a target that is
-  not the theorem's (M2: solve() stops on these since r3.11.76);
+  not the theorem's (a false operator, or the theorem's hypotheses failing: solve() stops on
+  these since r3.11.76);
 - lists uncertified operators, or a rank certificate other than 2h+2 on its filled filtration
   (the last usually a bad point: rerun).
 Every proven line of every *.jsonl is checked -- the ledgers, their shards, run_tail.py's
 out-dirs and their copies of the inputs alike -- not only the current record of each class, so a
-flag can fall on a record a later one superseded.  M3 (a Normaliz coset list missing a coset)
-leaves no trace in a record; scripts/verify_records.py is for that.  First used on 10 Nov: the
-Mac's 1053 ledger files, 27946 records, 25538 proven, none flagged.
+flag can fall on a record a later one superseded.  A coset missing from a Normaliz coset list
+leaves no trace in a record; scripts/verify_records.py is for that.  First used on 10 Nov, on
+the development scans' 1053 ledger files: 27946 records, 25538 proven, none flagged.
 """
 import argparse
 import json
