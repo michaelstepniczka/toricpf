@@ -64,6 +64,12 @@ What it contains:
 - `solve(confirm=True/False)`, the name of `rank_certificate=` before the release, raises
   TypeError (a string `confirm=` is the backend's, as before).
 - `environment.yml` installs python-flint 0.9.0 from PyPI.
+- The certificate's cosets: `_integer_kernel` checks that FLINT's Hermite transform is
+  unimodular and that its rows beyond the rank are the kernel, and raises otherwise (a silent
+  error there would lose cosets); `tests/test_coset_geometry.py` compares the coset lists with
+  brute force (the vertices of each region and the extreme rays of its recession cone, with
+  neither Fourier-Motzkin nor a Hermite form) on X30, H5 and THIN5, and `_integer_kernel` with
+  random matrices. From a release review's check of the certificate.
 
 From the release reviews (11 Nov 2026, after 1.0.0rc1's text pass):
 - A proven record must carry its proof (operators, a known route, the filtration's or the

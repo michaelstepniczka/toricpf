@@ -3850,12 +3850,18 @@ def _integer_kernel(M, k):
     """(kernel, complement): a Z-basis of {x in Z^k : M x = 0} (saturated) and vectors
     completing it to a unimodular k x k matrix, from the row Hermite normal form of
     M^T:  H = T M^T with T unimodular (fmpz_mat.hnf(transform=True)), so the rows of T
-    beyond the rank are the kernel and the first rows are a complement."""
+    beyond the rank are the kernel and the first rows are a complement.  Both facts are
+    checked, since the cosets of a certificate rest on them: a transform that is not
+    unimodular, or a last row that is not in the kernel, raises instead of losing cosets."""
     rows = [[int(x) for x in r] for r in M]
     A = fmpz_mat(len(rows), k, [x for r in rows for x in r])
     H, T = A.transpose().hnf(transform=True)
     rank = A.rank()
     vecs = [[int(T[i, j]) for j in range(k)] for i in range(k)]
+    if abs(int(T.det())) != 1 or any(sum(x * y for x, y in zip(r, v))
+                                     for v in vecs[rank:] for r in rows):
+        raise RuntimeError("_integer_kernel: the Hermite transform is not unimodular or its "
+                           "rows beyond the rank are not the kernel")
     return vecs[rank:], vecs[:rank]
 
 
