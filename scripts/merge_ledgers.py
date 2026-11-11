@@ -76,13 +76,13 @@ def source_files(paths) -> list:
 
 def target_classes(ledger: Path, current: dict):
     """(h11, ids): the target's h11 -- from its records, else its glsm_classes.json, else its
-    folder's name h11_N; None if none says -- and the classes its glsm_classes.json lists (None
-    without one)."""
+    folder's name h11_N; None if none says -- and the classes its glsm_classes.json lists, as
+    {glsm_id: the class's GLSM charge matrix or None} (None without one)."""
     h, ids = None, None
     cls = ledger.parent / "glsm_classes.json"
     if cls.exists():
         C = json.loads(cls.read_text(encoding="utf-8"))
-        ids = {e["glsm_id"] for e in C.get("classes", ())}
+        ids = {e["glsm_id"]: e.get("glsm") for e in C.get("classes", ())}
         h = C.get("h11")
     hs = {r.get("h11") for r in current.values() if r.get("h11") is not None}
     if len(hs) == 1:
@@ -94,19 +94,35 @@ def target_classes(ledger: Path, current: dict):
 
 
 def refusal(r: dict, current: dict, h_target, ids, new: bool = False):
-    """Why a source record may not be merged into the target (None: it may)."""
+    """Why a source record may not be merged into the target (None: it may): a proof that
+    cannot be trusted (_common.proof_problems), no h11 or another h11 than the target's, a
+    class the target does not have (unless new), or another class's charge matrix under this
+    class's glsm_id (the record's `glsm` against the target's record of the class, else its
+    glsm_classes.json)."""
     p = proof_problems(r)
     if p:
         return "; ".join(p)
     h = r.get("h11")
-    if h is not None and h_target is not None and h != h_target:
+    if h is None:
+        return "the record has no h11"
+    if isinstance(h, bool) or not isinstance(h, int):
+        return f"h11 = {h!r} is not an integer"
+    if h_target is not None and h != h_target:
         return f"h11 = {h}, the target's is {h_target}"
-    if r["glsm_id"] not in current and not new:
+    g = r["glsm_id"]
+    if g not in current and not new:
         if ids is None:
             return "a class the target has no record of (--new adds it)"
-        if r["glsm_id"] not in ids:
+        if g not in ids:
             return "not a class of the target's glsm_classes.json"
+    known = (current.get(g) or {}).get("glsm") or (ids.get(g) if isinstance(ids, dict) else None)
+    if r.get("glsm") and known and _matrix(r["glsm"]) != _matrix(known):
+        return f"its GLSM charge matrix is not the target's class {g}"
     return None
+
+
+def _matrix(m) -> list:
+    return [[int(x) for x in row] for row in m]
 
 
 def best_records(files, why_not=None) -> dict:

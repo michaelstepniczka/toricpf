@@ -387,6 +387,9 @@ def cz_target(h: int, k: int) -> int:
     return comb(h + k, k) - (1, h + 1, 2 * h + 1, 2 * h + 2)[min(k, 3)]
 
 
+PROOF_ROUTES = ("filtration", "rank")
+
+
 def proof_problems(r: dict, soft: bool = False) -> list:
     """r3.11.76: why a record that says "proven" cannot be trusted, as phrases; [] for a sound
     one and for any record that is not proven.
@@ -395,25 +398,70 @@ def proof_problems(r: dict, soft: bool = False) -> list:
       Theorem 'cz', or its target is not the theorem's (a false operator, or the
       hypotheses failing -- solve() stops on these since r3.11.76);
     - operators it lists were not certified.
+    1.0.0rc1 (a review of the release): also a record that carries no proof -- `proven` not
+    true; no operators (basis_terms) or no charges; charges or operators of another h11 than
+    the record's (its h11, else the number of rows of its charges); a route other than
+    "filtration" or "rank"; a filtration that is not filled (an order 2 or 3 -- 2, 3 and 4 at
+    h11 = 1 -- below Theorem 'cz''s target, or filled false); a rank route without the bound
+    2h+2.  These three tools take such a record as proven otherwise: merge_ledgers.py,
+    audit_proofs.py and scan_report.py.
     With soft=True also a rank certificate on the filled filtration other than 2h+2 (usually a
     point where the symbol ranks drop: rerun)."""
     if r.get("status") != "proven":
         return []
     out = []
+    if r.get("proven") is not True:
+        out.append("its status is proven but proven is not true")
     if (r.get("partial") or {}).get("killed") == "error":
         out.append("proven from a checkpoint after an error")
+    Q, terms = r.get("charges"), r.get("basis_terms")
     h = r.get("h11")
-    if isinstance(h, int) and h >= 2:
-        rb = r.get("rank_bound")
+    if h is None and Q:
+        h = len(Q)
+    if isinstance(h, bool) or not isinstance(h, int) or h < 1:
+        out.append(f"h11 {h!r} is not a positive integer")
+        h = None
+    if not Q:
+        out.append("no charges")
+    elif h is not None and len(Q) != h:
+        out.append(f"{len(Q)} rows of charges for h11 = {h}")
+    elif r.get("glsm") and len(r["glsm"][0]) != len(Q[0]):
+        out.append(f"charges with {len(Q[0])} columns for a class with {len(r['glsm'][0])}")
+    if not terms:
+        out.append("no operators (basis_terms)")
+    elif h is not None and any(len(t[0]) != h or len(t[1]) != h for op in terms for t in op):
+        out.append(f"operators in other than {h} variables")
+    route = r.get("route")
+    if route not in PROOF_ROUTES:
+        out.append(f"route {route!r}, neither 'filtration' nor 'rank'")
+    rb = r.get("rank_bound")
+    dims = r.get("dims") or {}
+    if h is not None:
         if isinstance(rb, int) and rb < 2 * h + 2:
             out.append(f"rank bound {rb} < 2h+2 = {2 * h + 2}")
-        for k, v in (r.get("dims") or {}).items():
+        for k, v in dims.items():
             try:
                 k, found, target = int(k), int(v[0]), int(v[1])
             except (TypeError, ValueError, IndexError):
                 continue
             if found > target or target != cz_target(h, k):
                 out.append(f"S_{k} {found}/{target}, Theorem 'cz' says {cz_target(h, k)}")
+        if route == "filtration":
+            short = []
+            for k in ((2, 3, 4) if h == 1 else (2, 3)):
+                v = dims.get(str(k), dims.get(k))
+                try:
+                    found = int(v[0])
+                except (TypeError, ValueError, IndexError):
+                    found = None
+                if found is None or found < cz_target(h, k):
+                    short.append(f"S_{k} {'?' if found is None else found}/{cz_target(h, k)}")
+            if short:
+                out.append("route 'filtration' but the filtration is not filled: " + " ".join(short))
+            elif r.get("filled") is False:
+                out.append("route 'filtration' but filled is false")
+        elif route == "rank" and rb != 2 * h + 2:
+            out.append(f"route 'rank' without the bound 2h+2 = {2 * h + 2} (rank bound {rb})")
     if (r.get("not_certified") or 0) > 0:
         out.append(f"{r['not_certified']} operators not certified")
     if soft and r.get("confirm_mismatch") is not None:

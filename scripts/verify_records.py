@@ -1,23 +1,27 @@
 """verify_records.py -- re-prove proven records from their own lines (r3.11.77).
 
-    python verify_records.py ../../toricpf/outputs/h11_5 --cores 4
-    python verify_records.py ../../toricpf/outputs/h11_5 --sample 50
-    python verify_records.py ../../toricpf/outputs/h11_3/records.jsonl --only 0f3e,1a2b
+    python verify_records.py ../outputs/h11_5 --cores 4
+    python verify_records.py ../outputs/h11_5 --sample 50
+    python verify_records.py ../outputs/h11_3/records.jsonl --only 0f3e,1a2b
 
 Each class's current record (the newest over the folder's records*.jsonl) that says "proven" is
-checked from `charges`, `negative` and `basis_terms` alone -- nothing of the run that wrote it:
-1. every listed operator is certified again, with the Fourier-Motzkin geometry: certify_fast
-   with geometry "fm", the reference certificate region by region, so no step rests on Normaliz;
+checked from `charges`, `negative` and `basis_terms` alone -- nothing the run that wrote it
+computed is used:
+1. every listed operator is certified again, with toricpf's own certificate (certify_fast with
+   the Fourier-Motzkin geometry, so no step rests on Normaliz). This half re-runs the code that
+   certified the operators during the scan; it does not re-implement it;
 2. the C(z)-dimensions of S_k for k = 2, 3 (and the higher orders the record has) are computed
    from the listed operators at two random points modulo two primes, both chosen afresh, by this
    script's own code. That code (theta-multiples, evaluation, ranks mod p) shares nothing with
-   toricpf's CzBasis. So does the rank bound of Theorem 'rank' it computes;
+   toricpf's CzBasis. So does the rank bound of Theorem 'rank' it computes: this half is
+   independent of toricpf;
 3. the verdict is "proven" when every certificate passes and either the filtration is filled
    (each S_k at Theorem 'cz''s target: Corollary 'cz') or the rank bound is 2h+2.
 
 A point can only make S_k smaller and the rank bound larger, so a bad point can lose a proof here
 but never make one. A dimension above its target, or a bound below 2h+2, can only come from a
-false operator (or from the theorems' hypotheses failing), so it is reported as a failure.
+false operator (or from the theorems' hypotheses failing), so it is reported as a failure, and so
+is a proven record that holds no operators or no charges (nothing to re-prove).
 
 One JSON line per class goes to --out (default: verify_records.jsonl in the ledger's folder,
 which no ledger reader takes for a ledger). A rerun skips the classes already in it (--rerun
@@ -139,6 +143,11 @@ def _init():
 
 def verify(rec: dict, seed: int = 20261110, K_max: int = 6, certify: bool = True) -> dict:
     t0 = time.perf_counter()
+    if not rec.get("basis_terms") or not rec.get("charges"):    # nothing to re-prove: a failure
+        return {"glsm_id": rec.get("glsm_id"), "h11": rec.get("h11"), "verdict": "not proven",
+                "agrees": False, "seconds": 0.0,
+                "record": {k: rec.get(k) for k in ("status", "route", "rank_bound", "dims", "filled")},
+                "problems": ["the record holds no operators or no charges: nothing to re-prove"]}
     if not _PF:
         _init()
     pf, mm = _PF["pf"], _PF["mm"]
@@ -192,8 +201,7 @@ def _job(rec, seed, K_max, certify):
 def select(path, only=None, sample=None, seed=0) -> list:
     p = Path(path)
     files = [p] if p.is_file() else sorted(p.glob("records*.jsonl"))
-    recs = [r for r in last_records(files).values()
-            if r.get("status") == "proven" and r.get("basis_terms") and r.get("charges")]
+    recs = [r for r in last_records(files).values() if r.get("status") == "proven"]
     if only:
         recs = [r for r in recs if any(r["glsm_id"].startswith(x) for x in only)]
     recs.sort(key=lambda r: r["glsm_id"])

@@ -257,6 +257,7 @@ def _with_checkpoint(rec: dict, path: Path) -> dict:
             and not ck.get("uncertified_in_basis")):
         out.update(status="proven", proven=True, route=ck["route"],
                    proven_rung=ck.get("proven_rung"), filled=ck["route"] == "filtration")
+        out["partial"]["promoted"] = True                   # audit_proofs.py lists these
     else:
         out.update(proven=False, route=None)
     return out

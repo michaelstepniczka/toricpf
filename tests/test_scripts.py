@@ -21,16 +21,27 @@ import scan_report  # noqa: E402
 
 OLD_ENV = {"git": "370bcd7"}
 NEW_ENV = {"git": "7099a17", "git_dirty": False, "src_sha": "abc123def456"}
-CHART = [[-5, 1, 1, 1, 1, 1]]
+CHART = [[-4, 1, 1, 1, 1, 0, 0], [0, 0, 0, 1, 1, -1, -1]]     # h11 = 2 (the records' default)
+
+
+def _chart(h):
+    """A charge matrix with h rows (for the shape: proof_problems checks rows and variables)."""
+    return CHART if h == 2 else [[-1] + [int(j == i) for j in range(h)] for i in range(h)]
 
 
 def _rec(gid, *, status="proven", env=OLD_ENV, seconds=10.0, ts=1.0, **kw):
+    """A record as the ledgers hold it: by default a proven h11 = 2 class (the octic's counts)
+    with one operator, so that _common.proof_problems has nothing to say about it."""
+    h = kw.get("h11", 2)
     r = {"glsm_id": gid, "status": status, "seconds": seconds, "environment": dict(env),
-         "finished_ts": ts, "finished": "2026-10-31T12:00:00-0400", "charges": CHART,
-         "route": "filtration", "filled": True, "dims": {"2": [1, 1]}, "c3": 0, "orders": [2],
-         "z_degrees": [1], "n_terms": [4], "fingerprint": "f00d"}
+         "finished_ts": ts, "finished": "2026-10-31T12:00:00-0400", "h11": h,
+         "charges": _chart(h), "proven": status == "proven", "route": "filtration",
+         "filled": True, "dims": {"2": [1, 1], "3": [4, 4]}, "c3": 0, "orders": [2],
+         "z_degrees": [1], "n_terms": [4], "fingerprint": "f00d",
+         "basis_terms": [[[[0] * h, [2] + [0] * (h - 1), "1"]]]}
     if status != "proven":
-        for k in ("route", "filled", "dims", "c3", "orders", "z_degrees", "n_terms", "fingerprint"):
+        for k in ("route", "filled", "dims", "c3", "orders", "z_degrees", "n_terms", "fingerprint",
+                  "basis_terms"):
             r.pop(k)
     r.update(kw)
     return r
@@ -390,6 +401,7 @@ def test_partial_records(tmp_path):
     out = gp._with_checkpoint({"status": "timeout", "seconds": 3600.0}, ck)
     assert (out["status"], out["proven"], out["route"], out["filled"]) == ("proven", True, "rank", False)
     assert out["partial"]["killed"] == "timeout" and out["proven_rung"] == "Mori degree <= 1"
+    assert out["partial"]["promoted"] is True                  # audit_proofs.py lists these
     write(st | {"route": "filtration", "dims": {2: (3, 3), 3: (10, 10)}})
     out = gp._with_checkpoint({"status": "crashed", "exitcode": -9}, ck)
     assert (out["status"], out["filled"]) == ("proven", True) and out["exitcode"] == -9
@@ -400,6 +412,7 @@ def test_partial_records(tmp_path):
     out = gp._with_checkpoint({"status": "error", "error": "RuntimeError: ... hypotheses fail"}, ck)
     assert (out["status"], out["proven"], out["route"]) == ("error", False, None)
     assert out["partial"]["killed"] == "error" and len(out["basis_terms"]) == 1
+    assert "promoted" not in out["partial"]
     write(st | {"route": "rank", "proven_rung": "Mori degree <= 1", "uncertified_in_basis": 1})
     out = gp._with_checkpoint({"status": "timeout", "seconds": 3600.0}, ck)
     assert (out["status"], out["proven"], out["route"]) == ("timeout", False, None)
@@ -479,21 +492,22 @@ def test_merge_ledgers(tmp_path, capsys):
     import merge_ledgers as ml
     d = tmp_path / "h11_7"
     d.mkdir()
-    D = lambda a, b=21: {"2": [a, b], "3": [90, 104]}        # noqa: E731
-    main = [_rec("a" * 12, status="not proven", dims=D(12), basis_terms=[[]] * 12, finished_ts=5.0),
-            _rec("b" * 12, finished_ts=5.0),
-            _rec("c" * 12, filled=False, dims=D(20), finished_ts=5.0)]
+    D = lambda a, b=21: {"2": [a, b], "3": [104 if a == b else 90, 104]}        # noqa: E731
+    main = [_rec("a" * 12, status="not proven", dims=D(12), basis_terms=[[]] * 12, finished_ts=5.0, h11=7),
+            _rec("b" * 12, finished_ts=5.0, h11=7, dims=D(21)),
+            _rec("c" * 12, filled=False, dims=D(20), finished_ts=5.0, h11=7, route="rank",
+                 rank_bound=16)]
     (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in main))
     (d / "records.shard-0-of-2.jsonl").write_text(json.dumps(_rec("d" * 12, status="timeout",
-                                                                  finished_ts=6.0)) + "\n")
+                                                                  finished_ts=6.0, h11=7)) + "\n")
     src = tmp_path / "tail" / "records_merged.jsonl"
     src.parent.mkdir()
-    recs = [_rec("a" * 12, status="not proven", dims=D(15), basis_terms=[[]] * 15, finished_ts=1.0),
-            _rec("a" * 12, dims=D(21), finished_ts=2.0),
-            _rec("b" * 12, status="not proven", dims=D(18), finished_ts=9.0),
-            _rec("c" * 12, dims=D(21), finished_ts=3.0),
-            _rec("d" * 12, status="timeout", dims=D(5), basis_terms=[[]] * 5, finished_ts=4.0),
-            _rec("e" * 12, status="not proven", dims=D(7), finished_ts=4.0)]
+    recs = [_rec("a" * 12, status="not proven", dims=D(15), basis_terms=[[]] * 15, finished_ts=1.0, h11=7),
+            _rec("a" * 12, dims=D(21), finished_ts=2.0, h11=7),
+            _rec("b" * 12, status="not proven", dims=D(18), finished_ts=9.0, h11=7),
+            _rec("c" * 12, dims=D(21), finished_ts=3.0, h11=7),
+            _rec("d" * 12, status="timeout", dims=D(5), basis_terms=[[]] * 5, finished_ts=4.0, h11=7),
+            _rec("e" * 12, status="not proven", dims=D(7), finished_ts=4.0, h11=7)]
     src.write_text("".join(json.dumps(r) + "\n" for r in recs))
     assert ml.merge([src.parent], d, dry_run=True, verbose=False)["appended"] == 3
     assert (d / "records.jsonl").read_text().count("\n") == 3
@@ -501,7 +515,7 @@ def test_merge_ledgers(tmp_path, capsys):
     out = capsys.readouterr().out
     assert t == {"classes in the sources": 5, "appended": 3, "not better": 1, "refused": 1}
     assert "eeeeeeeeeeee: REFUSED not proven S_2 7/21 S_3 90/104: a class the target has no " in out
-    assert "aaaaaaaaaaaa: not proven S_2 12/21 S_3 90/104 -> proven S_2 21/21 S_3 90/104" in out
+    assert "aaaaaaaaaaaa: not proven S_2 12/21 S_3 90/104 -> proven S_2 21/21 S_3 104/104" in out
     assert "dddddddddddd: timeout -> timeout S_2 5/21 S_3 90/104" in out
     cur = _common.last_records(sorted(d.glob("records*.jsonl")))
     assert cur["a" * 12]["status"] == "proven" and cur["a" * 12]["merged"]["finished_ts"] == 2.0
@@ -546,9 +560,89 @@ def test_merge_ledgers_refusals(tmp_path, capsys):
     assert _common.proof_problems(recs[4]) == ["rank bound 12 < 2h+2 = 14"]
     assert _common.proof_problems(recs[5]) == ["proven from a checkpoint after an error"]
     assert _common.proof_problems(_rec("x", h11=6, dims={"2": [16, 15]})) == [
-        "S_2 16/15, Theorem 'cz' says 15"]
+        "S_2 16/15, Theorem 'cz' says 15",
+        "route 'filtration' but the filtration is not filled: S_3 ?/70"]
     assert _common.proof_problems(recs[0]) == []
     assert _common.proof_problems(_rec("x", status="timeout")) == []
+
+
+def test_proof_problems_a_record_without_its_proof():
+    """1.0.0rc1 (a review of the release): a record that says "proven" must carry its proof --
+    operators, charges of its h11, a known route, a filled filtration or the bound 2h+2.  Each
+    of these went through merge_ledgers, audit_proofs and scan_report before."""
+    pp = _common.proof_problems
+    D6 = {"2": [15, 15], "3": [70, 70]}
+    good = _rec("a" * 12, h11=6, dims=D6, rank_bound=14)
+    assert pp(good) == []
+    no_ops = dict(good)
+    no_ops.pop("basis_terms")
+    assert pp(no_ops) == ["no operators (basis_terms)"]
+    assert pp(dict(good, charges=None)) == ["no charges"]
+    assert pp(dict(good, route="made-up route")) == ["route 'made-up route', neither 'filtration' nor 'rank'"]
+    assert pp(dict(good, route="rank", rank_bound=None, filled=False)) == [
+        "route 'rank' without the bound 2h+2 = 14 (rank bound None)"]
+    assert pp(dict(good, route="rank", rank_bound=14, filled=False,
+                   dims={"2": [12, 15], "3": [60, 70]})) == []
+    assert pp(dict(good, dims={"2": [12, 15], "3": [70, 70]})) == [
+        "route 'filtration' but the filtration is not filled: S_2 12/15"]
+    assert pp(dict(good, filled=False)) == ["route 'filtration' but filled is false"]
+    assert pp(dict(good, proven=False, route=None)) == [
+        "its status is proven but proven is not true", "route None, neither 'filtration' nor 'rank'"]
+    assert pp(dict(good, h11="6")) == ["h11 '6' is not a positive integer"]
+    assert pp(dict(good, charges=_chart(5))) == ["5 rows of charges for h11 = 6"]
+    assert pp(dict(good, glsm=[[1, 0, 0]])) == ["charges with 7 columns for a class with 3"]
+    other = _rec("b" * 12)                                      # an h11 = 2 class's operators
+    assert pp(dict(good, basis_terms=other["basis_terms"])) == ["operators in other than 6 variables"]
+    no_h = dict(good)
+    no_h.pop("h11")
+    assert pp(no_h) == []                                       # h11 read off the charges
+    one = _rec("c" * 12, h11=1, dims={"2": [0, 0], "3": [0, 0], "4": [1, 1]})
+    assert pp(one) == []
+    assert pp(dict(one, dims={"2": [0, 0], "3": [0, 0]})) == [
+        "route 'filtration' but the filtration is not filled: S_4 ?/1"]
+
+
+def test_merge_refuses_another_class_and_an_h11_that_is_not_one(tmp_path, capsys):
+    """1.0.0rc1: another class's record under this class's glsm_id (its GLSM charge matrix is
+    not the target's), a record without h11 and a string h11 are refused, with their reasons."""
+    import merge_ledgers as ml
+    d = tmp_path / "h11_2"
+    d.mkdir()
+    A = [[1, 0, -1, 0, 0, 0, 0], [0, 1, -1, 0, 0, 0, 0]]          # 7 columns, as the charges
+    B = [[2, 0, -2, 0, 0, 0, 0], [0, 1, -1, 0, 0, 0, 0]]
+    (d / "records.jsonl").write_text(json.dumps(_rec("a" * 12, status="not proven", glsm=A)) + "\n")
+    (d / "glsm_classes.json").write_text(json.dumps(
+        {"h11": 2, "classes": [{"glsm_id": "a" * 12, "glsm": A}, {"glsm_id": "b" * 12, "glsm": A}]}))
+    current = _common.last_records([d / "records.jsonl"])
+    h_t, ids = ml.target_classes(d / "records.jsonl", current)
+    assert h_t == 2 and ids == {"a" * 12: A, "b" * 12: A}
+    ref = lambda r: ml.refusal(r, current, h_t, ids)        # noqa: E731
+    assert ref(_rec("a" * 12, glsm=None)) is None
+    assert ref(_rec("a" * 12, glsm=A)) is None
+    assert ref(_rec("a" * 12, glsm=B)) == "its GLSM charge matrix is not the target's class aaaaaaaaaaaa"
+    assert ref(_rec("b" * 12, glsm=B)) == "its GLSM charge matrix is not the target's class bbbbbbbbbbbb"
+    assert ref(_rec("b" * 12, glsm=A)) is None
+    no_h = _rec("a" * 12)
+    no_h.pop("h11")
+    assert ref(no_h) == "the record has no h11"
+    assert ref(dict(_rec("a" * 12), h11="2")).startswith("h11 '2' is not a positive")
+
+
+def test_audit_proofs_lists_proofs_from_a_checkpoint(tmp_path, capsys):
+    """1.0.0rc1: a proof from a checkpoint after a timeout or a crash is sound but missed the
+    checks after the ladder; audit_proofs lists it (not a flag) for verify_records.py."""
+    import audit_proofs as ap
+    d = tmp_path / "h11_6"
+    d.mkdir()
+    D6 = {"2": [15, 15], "3": [70, 70]}
+    recs = [_rec("a" * 12, h11=6, dims=D6),
+            _rec("b" * 12, h11=6, dims=D6, partial={"killed": "timeout", "promoted": True})]
+    (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    t = ap.audit(tmp_path)
+    out = capsys.readouterr().out
+    assert t["flagged"] == [] and [p[1] for p in t["promoted"]] == ["b" * 12]
+    assert "1 proven from a checkpoint after a timeout or a crash" in out
+    assert "bbbbbbbbbbbb (h11 = 6, after a timeout)" in out
 
 
 def test_merge_ledgers_reads_an_interrupted_tail(tmp_path, capsys):
@@ -559,13 +653,14 @@ def test_merge_ledgers_reads_an_interrupted_tail(tmp_path, capsys):
     d = tmp_path / "h11_6"
     d.mkdir()
     D = {"2": [14, 15], "3": [70, 70]}
-    (d / "records.jsonl").write_text(json.dumps(_rec("a" * 12, status="not proven", dims=D)) + "\n")
+    (d / "records.jsonl").write_text(json.dumps(_rec("a" * 12, status="not proven", dims=D,
+                                                      h11=6)) + "\n")
     out_dir = tmp_path / "tail"
     out_dir.mkdir()
     (out_dir / "records_aaaaaaaaaaaa.jsonl").write_text(
-        json.dumps(_rec("a" * 12, status="not proven", dims=D)) + "\n")
+        json.dumps(_rec("a" * 12, status="not proven", dims=D, h11=6)) + "\n")
     (out_dir / "out_aaaaaaaaaaaa.jsonl").write_text(
-        json.dumps(_rec("a" * 12, dims={"2": [15, 15], "3": [70, 70]}, ts=5.0)) + "\n")
+        json.dumps(_rec("a" * 12, dims={"2": [15, 15], "3": [70, 70]}, ts=5.0, h11=6)) + "\n")
     assert ml.source_files([out_dir]) == [out_dir / "out_aaaaaaaaaaaa.jsonl"]
     (out_dir / "records_merged.jsonl").write_text("")                # from an earlier run
     assert ml.source_files([out_dir]) == [out_dir / "out_aaaaaaaaaaaa.jsonl"]
@@ -584,7 +679,7 @@ def test_scan_report_flags_proofs_that_cannot_be_trusted(tmp_path):
     recs = [_rec("a" * 12), _rec("b" * 12, partial={"killed": "error"})]
     text = scan_report.report([1], _ledger(tmp_path, recs))
     assert "**1 proven records that cannot be trusted**" in text
-    assert "| bbbbbbbbbbbb | ? | proven from a checkpoint after an error | S_2 1/1 |" in text
+    assert "| bbbbbbbbbbbb | ? | proven from a checkpoint after an error | S_2 1/1 S_3 4/4 |" in text
     assert "cannot be trusted" not in scan_report.report([1], _ledger(tmp_path / "ok", recs[:1]))
 
 
@@ -628,6 +723,15 @@ def test_verify_records(tmp_path, capsys):
     assert "FAIL bbbbbbbbbbbb: not proven; 1 operators fail their certificate" in out
     assert vr.main([str(d), "--only", "a" * 12]) == 0
     assert "1 proven records selected; 1 already in" in capsys.readouterr().out
+    bare = json.loads((d / "records.jsonl").read_text().splitlines()[0])   # 1.0.0rc1: proven
+    bare = dict(bare, glsm_id="f" * 12)                                    # but no operators
+    bare.pop("basis_terms")
+    with open(d / "records.jsonl", "a") as fh:
+        fh.write(json.dumps(bare) + "\n")
+    assert vr.main([str(d), "--only", "f" * 12]) == 1
+    out = capsys.readouterr().out
+    assert "1 proven records selected" in out
+    assert "FAIL ffffffffffff: not proven; the record holds no operators or no charges" in out
     ops = [{((0,), (2,)): 1, ((1,), (0,)): -2}]                   # theta^2 - 2z (h = 1)
     dims, bound = vr.dims_and_bound(ops, 1, 3, 6, [5], (1 << 89) - 1)
     assert dims == {2: 1, 3: 2} and bound == 2
