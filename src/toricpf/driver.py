@@ -25,6 +25,7 @@ completeness, certifying only the basis, and computing nothing for C[z] unless a
      and the comparison with the intersection ring when kappa is available.
 """
 
+import json
 import time
 import warnings
 from math import comb
@@ -44,6 +45,9 @@ MUM_CHARTS = ("census", "min_degree", "cones")   # solve(mum_chart=...)
 # with the cost ladder).  1 since 4 Nov: every h11.  The h11 = 1-5 ledgers computed before that
 # are in census chart 0, which mum_chart="census" (--mum-chart census) reproduces.
 MIN_DEGREE_FROM_H11 = 1
+
+
+HANDOVER_API = 1    # state["api"] for solve(handover=) hooks (1.0.0rc1); raised when the contract changes
 
 
 def default_mum_chart(h, *, from_polytope, basis=0):
@@ -1111,9 +1115,12 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     search would have handover_unknowns or more unknowns.  state has "order" (2 or 3), "rung",
     "monomials", "unknowns", "h", "dims" ({"2": [found, target], ...}), "c3" (target(3) -
     dim F_1 I_<=2 once order 2 is complete, else None), "ops" (the basis's operators of orders 2
-    and 3) and "cache" (a dict that lives as long as the solve, for the hook's own use).  A
-    falsy return lets the search go on; a dict stops the ladder there, unproven, and becomes
-    cz["handover"] with the rung ("before"), the order, its size and the dims.  With
+    and 3: the basis's own objects, read-only), "cache" (a dict that lives as long as the
+    solve, for the hook's own use) and "api" (HANDOVER_API, 1: the version of this contract).
+    None (or False) lets the search go on; a dict, even an empty one, stops the ladder there,
+    unproven, and becomes cz["handover"] (the record's handover field, so it must be JSON),
+    with the rung ("before"), the order, its size and the dims, which a key of the hook's of
+    the same name does not overwrite; anything else raises TypeError.  With
     checkpoint= (generate_pf.py --partial-records) the record keeps the operators found.  For
     example, handover=lambda s: {"route": "order3"} if s["order"] == 3 else None with
     handover_unknowns=0 stops every class with c3 > 0 as soon as order 2 is complete.
@@ -1460,15 +1467,24 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         if handover is None or route is not None or h < 2 or unknowns(k, zset) < handover_unknowns:
             return None
         dims = {str(kk): [B.dim(kk), B.target(kk)] for kk in orders}
-        state = {"order": k, "rung": name, "monomials": len(zset), "unknowns": unknowns(k, zset),
-                 "h": h, "dims": dims,
+        state = {"api": HANDOVER_API, "order": k, "rung": name, "monomials": len(zset),
+                 "unknowns": unknowns(k, zset), "h": h, "dims": dims,
                  "c3": B.target(3) - B.dim_F1(3) if 3 in orders and B.filled(2) else None,
                  "ops": [g for g in B.ops if g.order in (2, 3)], "cache": ho_cache}
         out = handover(state)
-        if not out:
+        if out is None or out is False:
             return None
-        rec = {"before": name, "order": k, "monomials": len(zset), "unknowns": state["unknowns"],
-               "dims": dims, **dict(out)}
+        if not isinstance(out, dict):
+            raise TypeError(f"the hand-over hook returned a {type(out).__name__}: None (or False) "
+                            f"lets the search go on, a dict stops the ladder")
+        try:                                     # it goes into the record: JSON or nothing
+            out = json.loads(json.dumps(out))
+        except (TypeError, ValueError) as e:
+            raise TypeError(f"the hand-over hook's dict is not JSON ({e}); it becomes the "
+                            f"record's handover field") from None
+        # the core's facts last: a hook's key of the same name does not overwrite them
+        rec = {**out, "before": name, "order": k, "monomials": len(zset),
+               "unknowns": state["unknowns"], "dims": dims}
         if verbose:
             print(f"  hand-over before the order-{k} search on '{name}' ({len(zset)} monomials, "
                   f"{state['unknowns']} unknowns): " + str(out.get("why") or out.get("route")

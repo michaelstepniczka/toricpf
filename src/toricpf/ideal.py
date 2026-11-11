@@ -1909,6 +1909,10 @@ class PFIdeal:
                              cy=cy, glsm=glsm, method=method, **backend_options)
             return
         if backend_options:
+            if getattr(type(self).__init__, "_mm", False):   # through the backend's wrapper
+                raise TypeError(f"unexpected keyword arguments {sorted(backend_options)}: not "
+                                f"keywords of solve() or PFIdeal, nor options of the "
+                                f"multimodular backend (toricpf.multimodular.MMConfig)")
             raise TypeError(f"unexpected keyword arguments {sorted(backend_options)} (backend "
                             f"options need method='multimodular')")
         method = method or "modular"

@@ -232,3 +232,11 @@ def test_cy_inputs_are_checked_for_favorability():
     require_favorable(_CY(True))
     with pytest.warns(RuntimeWarning, match="favorability not checked"):
         require_favorable(object())
+
+
+def test_an_unknown_keyword_is_named_as_such():
+    """D6.1: with the multimodular backend as solve()'s default, the TypeError no longer says
+    that backend options need method='multimodular'."""
+    with pytest.raises(TypeError, match=r"\['max_unknown'\]: not keywords of solve\(\)"):
+        solve(charges=[[-5, 1, 1, 1, 1, 1]], mori_rays=[[-5, 1, 1, 1, 1, 1]], verbose=False,
+              max_unknown=5)

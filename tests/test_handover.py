@@ -66,6 +66,36 @@ def test_an_order_2_hook_sees_the_state_and_can_stop_or_let_go():
         solve(charges=TQ, mori_rays=TQ, verbose=False, handover="box")
 
 
+def test_the_hook_contract():
+    """1.0.0rc1 (Review D, D6.2): state["api"] is the contract's version; a dict stops the ladder
+    even when empty; a hook's key does not overwrite the core's facts; the dict must be JSON (it
+    becomes the record's field: a set was written as its str); anything but None, False or a
+    dict raises."""
+    from toricpf.driver import HANDOVER_API
+    seen = []
+
+    def hook(ret):
+        def f(state):
+            seen.append(state["api"])
+            return ret if state["order"] == 2 else None
+        return f
+    ho = solve(charges=TQ, mori_rays=TQ, verbose=False, handover=hook({}),
+               handover_unknowns=1).setup["cz"]["handover"]
+    assert seen == [HANDOVER_API] == [1] and ho["order"] == 2 and ho["before"]
+    ho = solve(charges=TQ, mori_rays=TQ, verbose=False, handover_unknowns=1,
+               handover=hook({"order": 99, "dims": "mine", "route": "box", "K": (1, 2)})
+               ).setup["cz"]["handover"]
+    assert ho["order"] == 2 and ho["dims"]["2"][1] == 6 and ho["route"] == "box"
+    assert ho["K"] == [1, 2]                                         # as the record reads it
+    with pytest.raises(TypeError, match="not JSON"):
+        solve(charges=TQ, mori_rays=TQ, verbose=False, handover=hook({"K": {1, 2}}),
+              handover_unknowns=1)
+    with pytest.raises(TypeError, match="returned a str"):
+        solve(charges=TQ, mori_rays=TQ, verbose=False, handover=hook("box"), handover_unknowns=1)
+    I = solve(charges=TQ, mori_rays=TQ, verbose=False, handover=hook(False), handover_unknowns=1)
+    assert I.setup["cz"]["complete"] and I.setup["cz"]["handover"] is None
+
+
 def test_generate_pf_names_the_hook():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import generate_pf as gp
