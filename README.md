@@ -157,10 +157,14 @@ scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.m
                classes and benchmarks, compare_mathematica.py (operators from another program
                against toricpf's answer)
 tests/         pytest; the slow tests need --runslow
-papers/        the notes (LaTeX), the development history among them (papers/README.md)
 docs/          guide.md, multimodular.md, outputs.md (the scans' records and tables),
                options.md (the register of options)
 ```
+
+The notes that state and prove what the code uses (the PF-ideal note, the algorithm note, the
+multimodular note, the development history) are not part of this release yet; each joins the
+repository when it is ready. The docstrings and docs cite their statements by name (Theorem
+"cz", Lemma 'forced', ...).
 
 ## Tests
 
@@ -176,8 +180,7 @@ docs/          guide.md, multimodular.md, outputs.md (the scans' records and tab
   setting, and PyNormaliz against the built-in polyhedral code (skipped without PyNormaliz).
 
 CI runs the fast tests on every push (Linux, Python 3.10–3.14, once with every extra, and once
-with the oldest python-flint allowed, 0.8.0), the slow tests, the notebooks and macOS weekly,
-and recompiles the notes whenever they change.
+with the oldest python-flint allowed, 0.8.0), and the slow tests, the notebooks and macOS weekly.
 
 ## Versions
 
@@ -188,4 +191,4 @@ is tagged `v1.0.0`, and installs between tags report e.g. `1.0.1.dev4+g1a2b3c4`,
 
 ## License
 
-GPL-3.0-or-later (LICENSE). The notes in `papers/` are not covered; see `papers/README.md`.
+GPL-3.0-or-later (LICENSE).

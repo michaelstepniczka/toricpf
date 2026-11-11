@@ -1,7 +1,7 @@
 """results_table.py -- the scans' results in one table, for the README and the notes.
 
     python results_table.py 1 5                                  # print the Markdown table
-    python results_table.py 1 5 --readme ../README.md --tex ../papers/pf-ideals/results_table.tex
+    python results_table.py 1 5 --readme ../README.md --tex NOTES/pf-ideals/results_table.tex
 
 For each h11 = n..m, from the ledgers under --out (default ../outputs; the newest record of a
 class counts, as everywhere else): the GLSM classes (glsm_classes.json, else the ledger), how many
@@ -10,7 +10,7 @@ by the rank route with an order short ("short"); not proven, timeouts, errors, n
 median and 90th percentile of a proven class's seconds; the classes with c3 > 0 (order-3
 generators needed over C(z)) and the largest number of basis operators.  --readme rewrites the
 README between the lines `<!-- results:begin -->` and `<!-- results:end -->`; --tex writes a
-booktabs table that papers/pf-ideals/pf_note.tex inputs when it exists.  Reads only.
+booktabs table that the PF-ideal note (pf_note.tex) inputs when it exists.  Reads only.
 """
 from __future__ import annotations
 

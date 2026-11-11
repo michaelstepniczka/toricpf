@@ -6,8 +6,9 @@ Newest first.
 
 The first release of this repository. It starts a new history: the code was developed in a
 private repository through revisions 2 to 3.11.80 (21 Oct to 10 Nov 2026), and the revision
-numbers in `docs/options.md` and in the notes (r3.10g, say) refer to that history.
-`papers/pf-ideals/pf_development_note.tex` tells it stage by stage.
+numbers in `docs/options.md` and in the notes (r3.10g, say) refer to that history. The notes,
+the development note among them (which tells that history stage by stage), are not part of
+this release yet.
 
 What it contains:
 - `solve()`: a polytope (or a charge matrix) in, a generating set of the Picard-Fuchs ideal over

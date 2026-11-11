@@ -4493,7 +4493,7 @@ def forced_factors(charges, support, negative=(0,)) -> dict:
     equation column), m_j = min over Z of D_j(a).  If a form lam divides every H_a except
     H_a0 at least mu times more often than H_a0, then lam^mu divides P_a0(N - a0): a
     unique minimizer a0 of the multiplicity of lam forces the gap (Lemma 'forced' of
-    papers/pf-algorithm, r3.8c).
+    pf_algorithm.tex, r3.8c).
 
     Returns {a: {(c, t): mu}}: lam(N) = c . N - t ((c, t) with greatest common divisor 1 and
     the first nonzero entry of c positive) divides P_a(N - a) mu times, i.e. P_a(theta) is

@@ -463,7 +463,7 @@ def test_second_prime_echelon_takes_flint_integers():
     assert all(mm._reduce_mod(r, b, to.key, q) is None for r in flint)
 
 
-# ---- r3.8c: forced factors (Lemma 'forced' of papers/pf-algorithm) -------------------------
+# ---- r3.8c: forced factors (Lemma 'forced' of pf_algorithm.tex) ----------------------------
 
 def _rational(v):
     """A coefficient as a Fraction.  python-flint's fmpz and fmpq are not numbers.Rational, so

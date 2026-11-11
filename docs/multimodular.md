@@ -83,6 +83,6 @@ stored operators).
 
 `I.mm.last` / `I.mm.history` / `I.mm.total` hold the statistics (rows made and kept, primes
 used, seconds spent on regions, rows, elimination, reconstruction, certificates).
-`papers/multimodular/pf_multimodular_note.tex` has the algorithms and what is proved or
-probabilistic.
+The multimodular note (`pf_multimodular_note.tex`, not part of this release yet) has
+the algorithms and what is proved or probabilistic.
 
