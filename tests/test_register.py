@@ -55,3 +55,15 @@ def test_the_matchers():
     assert _named("--mum-chart") and not _named("--mum-char")
     assert _named("lattice_step") and not _named("lattice_ste")
     assert _in_backticks("--cores") and not _in_backticks("--no-such-flag")
+
+
+def test_notebook_outputs_carry_no_paths():
+    """Review D, D7.1: the stored outputs of the examples' notebooks are published with the
+    repository, and three of them held the author's paths (the 4ti2 banner of the time).  Clear
+    or re-run them before a release; the banner prints no paths since 1.0.0rc1."""
+    import json
+    for nb in sorted((REPO / "examples").glob("*.ipynb")):
+        cells = json.loads(nb.read_text(encoding="utf-8"))["cells"]
+        text = json.dumps([c.get("outputs", []) for c in cells])
+        for bad in ("/Users/", "/home/", "\\\\Users\\\\", "miniforge", "miniconda", "anaconda3"):
+            assert bad not in text, f"{nb.name}: a stored output names a path ({bad})"
