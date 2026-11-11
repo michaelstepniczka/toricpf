@@ -34,8 +34,29 @@ A record holds the class (`glsm_id`, canonical `glsm`, the `polytopes` with thei
 `rank_bound`, `c3`), the basis over C(z) (`basis` readable, `basis_terms` exact), the chart
 the operators are written in (`charges`, `negative`, `mori_coords`, and `chart_choice` when the
 chart is not the census's chart 0), timings (`setup_seconds`, `ladder_seconds`, `ladder` per rung),
-versions (`environment`: the git revision and the source hash) and the options used (`options`
-as given, `params` with solve's defaults resolved).
+versions (`environment`) and the options used (`options` as given, `params` with solve's
+defaults resolved).
+
+Since 1.0.0rc1:
+
+* `basis` is written expanded (`PFOperator.to_str(factor=False)`), the same string with or
+  without sympy; `pf_outputs.to_operator(terms).to_str()` gives the factored form.
+* `environment` names versions, not machines or paths: Python, the platform, python-flint,
+  numpy, sympy, CYTools, toricpf, `git` and `git_describe`, `git_dirty` (uncommitted changes
+  under `src/` or `scripts/`), `src_sha` (a hash of every module of the package), `4ti2`
+  (`{markov, graver, version}`: whether this environment has 4ti2's programs, and the version
+  of its conda package) and `startup_seconds` (a worker's imports, CYTools included, before
+  its first class; not part of any class's `seconds`).
+* `star`: whether condition (⋆) of Theorem "the interior identity in a nef chart" holds in
+  the record's chart, tested from `charges` alone; `kappa_concise`: whether the triple
+  intersection form is concise (Lemma "the indicial ideal"; None without CYTools input).
+  Neither is needed for PROVEN; both are inputs of the notes' proofs, kept with the result.
+
+What is the answer and what is presentation: the fingerprint is the class's ideal over C(z),
+taken at a fixed point in the record's chart, and two correct runs agree on it (in different
+charts, after moving one basis into the other's chart: `scripts/compare_ledgers.py` does).
+The rest -- `basis`, `found_on`, `closing_rung`, the ladder -- depends on the rungs that ran,
+and so on whether 4ti2 is installed: without it the Markov rung is the larger Graver set.
 
 Ledgers are not tracked (h11 = 4's was 19 MB in October, h11 = 5's is several times larger):
 the published ones are named in the README.

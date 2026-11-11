@@ -205,7 +205,7 @@ def _checkpoint_record(state: dict) -> dict:
             "charges": state.get("charges"), "negative": state.get("negative"),
             "mori_coords": state.get("mori_coords"),
             "ladder": _ladder_fields(state.get("ladder") or ()),
-            "basis": [str(g) for g in ops], "basis_terms": _basis_terms(ops),
+            "basis": [g.to_str(factor=False) for g in ops], "basis_terms": _basis_terms(ops),
             "seconds": round(float(state.get("seconds") or 0), 2), "peak_rss_mb": _maxrss_mb()}
 
 
@@ -278,6 +278,10 @@ def _summary(I) -> dict:
         # c_3(kappa) from CYTools' triple intersection numbers (None without CYTools input);
         # c3 <= c3_kappa is a theorem, c3 == c3_kappa the observation so far
         "c3_kappa": cz.get("c3_kappa"),
+        # 1.0.0rc1 (Reviewer C): is kappa concise (Lemma 'the indicial ideal'; None without
+        # kappa), and does condition (*) of Theorem 'the interior identity in a nef chart' hold
+        # in the record's chart (from `charges` alone)
+        "kappa_concise": cz.get("kappa_concise"), "star": cz.get("star"),
         "goal": cz.get("goal"), "closing_rung": cz.get("closing_rung"), "proven_rung": cz.get("proven_rung"),
         # GKZ seeds of order > 3 that the rank-route proof could not drop (part of `basis`)
         "seeds_needed": [g.order for g in (cz.get("seeds_needed") or ())],
@@ -349,7 +353,10 @@ def _summary(I) -> dict:
         "ladder": _ladder_fields(I.setup.get("ladder", ())),
         "not_certified": len(cz.get("not_certified") or ()),
         "deepenings": len(cz.get("deepenings") or ()),
-        "basis": [str(g) for g in B],
+        # expanded, not sympy-factored (1.0.0rc1): the same string with or without sympy, and no
+        # factoring of thousand-term operators inside the class's clock.  For a factored view,
+        # pf_outputs.to_operator(terms).to_str() (with sympy)
+        "basis": [g.to_str(factor=False) for g in B],
         "basis_terms": _basis_terms(B),
     }
     if "completion" in I.setup:
@@ -549,7 +556,11 @@ def _enable_backend(mm, opts: dict) -> None:
 
 
 def _worker(conn, opts: dict, log_path: str):
-    """Import once, say ready, then solve the tasks sent until None."""
+    """Import once, say ready, then solve the tasks sent until None.  CYTools is imported here
+    too (1.0.0rc1), before the first task: solve(points=...) imported it inside the first class's
+    clock, which --max-tasks 1 (a new process per class) turned into every class's.  The time to
+    ready goes into the environment as startup_seconds."""
+    t_start = time.perf_counter()
     _common.ignore_signals()                                # the parent handles Ctrl-C
     if log_path:                                            # Python and C-level output alike
         log = open(log_path, "a", buffering=1)
@@ -566,12 +577,17 @@ def _worker(conn, opts: dict, log_path: str):
             flint.ctx.threads = 1                           # parallel across processes
         except Exception:                                   # noqa: BLE001
             pass
+        try:                                                # outside every class's clock
+            import cytools  # noqa: F401
+        except Exception:                                   # noqa: BLE001 -- charges only
+            pass
         env = _common.environment(mods)
         env["multimodular"] = opts["method"] == "multimodular" and mm is not None
         try:                                                # which 4ti2 the solves can see
-            env["4ti2"] = mods[0].four_ti_2_available()
+            env["4ti2"] = mods[0].four_ti_2_info()          # no paths: records are published
         except Exception:                                   # noqa: BLE001
             env["4ti2"] = None
+        env["startup_seconds"] = round(time.perf_counter() - t_start, 2)
         conn.send(("ready", env))
     except BaseException as e:                              # noqa: BLE001 -- report and stop
         conn.send(("failed", f"{type(e).__name__}: {e}", traceback.format_exc()))
@@ -699,6 +715,13 @@ def run(n: int, *, cores=1, timeout=3600.0, data_dir=DATA, out_dir=OUTPUTS, retr
     if limit:
         entries = entries[:limit]
     tally, total = Counter(), len(entries)
+    if verbose and total:
+        try:
+            stale = _common.stale_version(_common.import_pf())
+        except Exception:                                   # noqa: BLE001 -- a warning only
+            stale = None
+        if stale:
+            _say(f"WARNING: {stale}")
     if verbose:
         _say(f"h11 = {n}: {len(C['classes'])} classes, {len(seen)} recorded, {total} to run "
              f"on {cores} process{'es' if cores > 1 else ''} (timeout {timeout:g}s) "

@@ -12,7 +12,6 @@ import json
 import os
 import platform
 import re
-import socket
 import subprocess
 import sys
 import time
@@ -111,45 +110,101 @@ def import_pf():
     return pf, pfp, mm
 
 
-def environment(mods=None) -> dict:
-    """Versions and machine, recorded with every result."""
-    out = {"python": platform.python_version(), "platform": platform.platform(),
-           "host": socket.gethostname()}
-    for name in ("flint", "cytools"):
-        try:
-            out[name] = getattr(importlib.import_module(name), "__version__", "?")
-        except ImportError:
-            out[name] = None
-    for role, m in zip(ROLES, mods or ()):          # versions by role, whatever the names
-        out[role] = None if m is None else getattr(m, "__version__", "?")
-        if m is not None and m.__name__ != role:
-            out.setdefault("modules", {})[role] = m.__name__
-            top = sys.modules.get(m.__name__.split(".")[0])
-            if top is not None and top is not m and hasattr(top, "__version__"):
-                out[top.__name__] = top.__version__
+def _dist_version(dist: str):
+    """The installed version of a distribution, without importing it (CYTools has no
+    __version__; importing sympy or CYTools only to ask would cost seconds), or None."""
     try:
-        r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
-                           capture_output=True, text=True, timeout=5)
-        out["git"] = r.stdout.strip() or None
+        from importlib.metadata import PackageNotFoundError, version
+    except ImportError:                                       # pragma: no cover
+        return None
+    try:
+        return version(dist)
+    except PackageNotFoundError:
+        return None
+
+
+def _git(*args):
+    r = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, timeout=5)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def environment(mods=None) -> dict:
+    """Versions and code, recorded with every result: Python and the platform; python-flint,
+    numpy, sympy (it decides how `basis` would be printed factored) and CYTools (it decides the
+    triangulation, the Mori cone and kappa); toricpf's version; the commit of this checkout, its
+    `git describe` and whether src/ or scripts/ had uncommitted changes; and a hash of every
+    module of the package (src_sha), which identifies the code whatever the version says.
+    1.0.0rc1 (the records are published): no host name and no paths, and one version key for
+    toricpf where four (pf_ideal, pf_ideal_polytope, pf_multimodular, toricpf) said the same."""
+    out = {"python": platform.python_version(), "platform": platform.platform()}
+    try:
+        out["flint"] = getattr(importlib.import_module("flint"), "__version__", "?")
+    except ImportError:
+        out["flint"] = None
+    np = sys.modules.get("numpy")
+    out["numpy"] = getattr(np, "__version__", None) if np else _dist_version("numpy")
+    out["sympy"] = _dist_version("sympy")
+    out["cytools"] = _dist_version("cytools")
+    top = next((sys.modules.get(m.__name__.split(".")[0]) for m in (mods or ()) if m is not None),
+               None)
+    out["toricpf"] = getattr(top, "__version__", None) if top is not None else None
+    try:
+        out["git"] = _git("rev-parse", "--short", "HEAD")
+        out["git_describe"] = _git("describe", "--tags", "--always", "--dirty")
         # the commit does not identify the code when the tree has uncommitted changes (the
         # r3.5 and r3.6 records both say 370bcd7 / 0.1.1.dev4): say so, and hash the source
-        # files actually imported, which does
-        r = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "src"],
-                           capture_output=True, text=True, timeout=5)
-        out["git_dirty"] = bool(r.stdout.strip()) if r.returncode == 0 else None
+        # files, which does; scripts/ too, since generate_pf.py writes the records
+        st = _git("status", "--porcelain", "--", "src", "scripts")
+        out["git_dirty"] = bool(st) if st is not None else None
     except (OSError, subprocess.SubprocessError):
         out["git"] = None
-    files = sorted({f for m in (mods or ()) if m is not None
-                    for f in [getattr(m, "__file__", None)] if f})
+    pkg = Path(top.__file__).parent if getattr(top, "__file__", None) else None
+    if pkg is not None and pkg.name == "toricpf":
+        files = sorted(pkg.glob("*.py"))                     # every module, linalg.py included
+    else:                                                    # loose files: the ones imported
+        files = sorted({Path(f) for m in (mods or ()) if m is not None
+                        for f in [getattr(m, "__file__", None)] if f})
     if files:
         h = hashlib.sha1()
         for f in files:
             try:
-                h.update(Path(f).read_bytes())
+                h.update(f.read_bytes())
             except OSError:
-                h.update(f.encode())
+                h.update(str(f).encode())
         out["src_sha"] = h.hexdigest()[:12]
     return out
+
+
+def stale_version(mods=None):
+    """A warning (a sentence) when the installed toricpf does not name the code of this
+    checkout -- hatch-vcs writes the version at install time, so an editable install keeps
+    reporting the version of its last install (seven commits of the h11 = 5 ledger say
+    0.1.1.dev4+g13ce04c11); None when it does, or when git cannot tell."""
+    top = next((sys.modules.get(m.__name__.split(".")[0]) for m in (mods or ()) if m is not None),
+               None)
+    v = getattr(top, "__version__", None)
+    try:
+        head = _git("rev-parse", "--short=7", "HEAD")
+        tag = _git("describe", "--tags", "--exact-match", "HEAD")
+        desc = _git("describe", "--tags", "--always") or head
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not v or head is None:
+        return None
+    fix = ("reinstall it from this checkout (pip install -e . --no-deps) so that the records name "
+           "the code that ran")
+    if v == "0+unknown":
+        return f"toricpf is not installed from this checkout (version {v}, the checkout is at {desc}): {fix}"
+    if "+g" in v:
+        h = v.split("+g", 1)[1].split(".")[0]
+        if not (head.startswith(h) or h.startswith(head)):
+            return f"toricpf {v} is installed, but the checkout is at {desc}: {fix}"
+        return None
+    norm = lambda t: t.lower().lstrip("v").replace("-", "").replace("_", "")   # noqa: E731
+    public = v.split("+", 1)[0]          # a tag with uncommitted changes: 1.0.0rc1+d20261112
+    if tag is None or norm(tag) != norm(public):
+        return f"toricpf {v} is installed, but the checkout is at {desc}: {fix}"
+    return None
 
 
 def derived_environment(mods, script, source=None) -> dict:

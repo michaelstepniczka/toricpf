@@ -860,3 +860,80 @@ def test_results_table(tmp_path):
     text = readme.read_text()
     assert "old" not in text and "| 2 | 4 | 2 | 1 | 1 |" in text and text.endswith(f"{rt.END}\nend\n")
     assert r"\toprule" in rt.latex([r]) and "2 & 4 & 2 & 1 & 1" in rt.latex([r])
+
+
+# ---- 1.0.0rc1: what a record says about its environment (D1.3, D8.3, D8.4), and h = 1 in
+# verify_records.py (Reviewer C)
+
+def test_environment_names_versions_not_paths():
+    pytest.importorskip("flint")
+    mods = _common.import_pf()
+    env = _common.environment(mods)
+    assert "host" not in env and "pf_ideal" not in env
+    for k in ("python", "platform", "flint", "numpy", "sympy", "cytools", "toricpf", "src_sha"):
+        assert k in env, k
+    flat = json.dumps(env)
+    assert str(Path.home()) not in flat and "/Users/" not in flat
+
+
+def test_stale_version(monkeypatch):
+    """hatch-vcs writes the version at install time: under an editable install it goes stale."""
+    def case(version, head="1234abc", tag=None, desc="v1.0.0-rc1-3-g1234abc"):
+        answers = {("rev-parse", "--short=7", "HEAD"): head,
+                   ("describe", "--tags", "--exact-match", "HEAD"): tag,
+                   ("describe", "--tags", "--always"): desc}
+        monkeypatch.setattr(_common, "_git", lambda *a: answers.get(a))
+        monkeypatch.setitem(sys.modules, "fakepf", SimpleNamespace(__version__=version))
+        return _common.stale_version([SimpleNamespace(__name__="fakepf.ideal")])
+    assert case("1.0.0rc2.dev3+g1234abc") is None
+    assert case("1.0.0rc2.dev3+g1234abc.d20261112") is None
+    assert "is installed, but the checkout is at" in case("0.1.1.dev4+g13ce04c11")
+    assert "not installed from this checkout" in case("0+unknown")
+    assert case("1.0.0rc1", tag="v1.0.0-rc1") is None
+    assert case("1.0.0rc1+d20261112", tag="v1.0.0-rc1") is None
+    assert "pip install -e . --no-deps" in case("1.0.0rc1", tag=None)
+    assert case("1.0.0rc1", head=None) is None                        # not a git checkout
+
+
+def test_four_ti_2_info(tmp_path, monkeypatch):
+    """Which 4ti2 decided the Markov rung, without a path: this environment's programs and the
+    version of its conda package."""
+    pf = pytest.importorskip("toricpf.ideal")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    assert pf.four_ti_2_info() == {"markov": False, "graver": False, "version": None}
+    (tmp_path / "bin").mkdir()
+    for name in ("markov", "graver"):
+        exe = tmp_path / "bin" / name
+        exe.write_text("#!/bin/sh\nexit 0\n")
+        exe.chmod(0o755)
+    (tmp_path / "conda-meta").mkdir()
+    (tmp_path / "conda-meta" / "4ti2-1.6.10-h1234_0.json").write_text('{"version": "1.6.10"}')
+    if sys.platform != "win32":
+        assert pf.four_ti_2_info() == {"markov": True, "graver": True, "version": "1.6.10"}
+
+
+def test_pf_outputs_markov_column():
+    import pf_outputs as po
+    assert po._markov({"4ti2": {"markov": True, "graver": True, "version": "1.6.10"}}) == "4ti2 1.6.10"
+    assert po._markov({"4ti2": {"markov": True, "graver": True, "version": None}}) == "4ti2"
+    assert po._markov({"4ti2": {"markov_exe": "/opt/x/bin/markov"}}) == "4ti2"      # before rc1
+    assert po._markov({"4ti2": {"markov": False, "graver": False}}) is None
+    assert po._markov({"4ti2": {"py4ti2": True}}) == "py4ti2"
+    assert po._markov({}) is None
+
+
+QUINTIC = [(-5, 1, 1, 1, 1, 1)]
+L_QUINTIC = [[[0], [4], "1"]] + [[[1], [k], str(-c)] for k, c in enumerate((120, 1250, 4375, 6250, 3125))]
+THETA_L = [[[0], [5], "1"]] + [[[1], [k], str(-c)]
+                               for k, c in enumerate((120, 1370, 5625, 10625, 9375, 3125))]
+
+
+def test_verify_records_at_h11_1():
+    """The filtration at h = 1 is filled at order 4: a record holding only theta L (order 5) is
+    not confirmed, whatever it says (Reviewer C; with order 3 as the last order counted, it was)."""
+    import verify_records as vr
+    rec = {"glsm_id": "q" * 12, "h11": 1, "status": "proven", "charges": QUINTIC, "negative": [0]}
+    good = vr.verify(dict(rec, basis_terms=[L_QUINTIC]), certify=False)
+    assert (good["verdict"], good["dims"]["4"], good["filled"]) == ("proven", [1, 1], True)
+    bad = vr.verify(dict(rec, basis_terms=[THETA_L]), certify=False)
+    assert bad["verdict"] == "not proven" and not bad["agrees"] and bad["dims"]["4"] == [0, 1]

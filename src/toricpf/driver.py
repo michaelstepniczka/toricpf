@@ -30,8 +30,9 @@ import warnings
 from math import comb
 
 from .ideal import (PFIdeal, PFOperator, GLSMPeriod, GradedSet, mum_setup, from_cytools, ansatz_size,
-                    discriminant_meets_origin, box_monomials, setup_monomials, four_ti_2_available,
+                    discriminant_meets_origin, box_monomials, setup_monomials, four_ti_2_info,
                     cytools_data, cytools_kappa, c3_from_kappa, dense_chart, support_density,
+                    star_condition, kappa_is_concise, require_favorable,
                     chart_change_matrix, charges_with_origin, GRAVER_SOURCES, _lattice_monomials,
                     __version__)
 
@@ -1151,6 +1152,8 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
             raise ValueError("non-favorable polytope: the toric divisors do not span H^2(X)")
         t = p.triangulate()
         cy = t.cy() if hasattr(t, "cy") else t.get_cy()
+    elif cy is not None:
+        require_favorable(cy)                      # 1.0.0rc1: as points= does (Reviewer C)
     cone_source = "as given (mori_rays=)"
     if cy is not None:
         charges, mori_rays = cytools_data(cy, cap=cap)
@@ -1207,7 +1210,11 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
                  if negative != (0,) else ""))
         print("Mori cone:", cone_source)
         describe_setup(setup)
-        print("4ti2 interface:", four_ti_2_available())
+        t4 = four_ti_2_info()
+        have = [k for k in ("markov", "graver") if t4[k]]
+        print("4ti2:", (" and ".join(have) + " in this environment" if have else
+                        "not in this environment (the Graver set stands in for a Markov basis)")
+              + (f", version {t4['version']}" if t4.get("version") else ""))
         print("computing in the", chart_reason)
         if dense is not None:
             for row in Q_run:
@@ -1893,11 +1900,26 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
             c3_kappa = c3_from_kappa(kappa, h)["c3(kappa)"]
         except Exception:                        # noqa: BLE001 -- a degenerate kappa, say
             c3_kappa = None
+    # 1.0.0rc1 (Reviewer C): two inputs of the proof, tested and kept with the result -- the
+    # conciseness of kappa (Lemma 'the indicial ideal'; None without kappa) and condition (*)
+    # of Theorem 'the interior identity in a nef chart' in the chart of the result, from its
+    # charges alone (not from the Mori cone CYTools returned)
+    kappa_concise = None
+    if kappa is not None:
+        try:
+            kappa_concise = kappa_is_concise(kappa, h)
+        except Exception:                        # noqa: BLE001 -- a malformed kappa
+            kappa_concise = None
+    try:
+        star = star_condition(I.setup["charges"], I.negative)
+    except Exception:                            # noqa: BLE001 -- reported as unknown
+        star = None
     cz = {"complete": complete, "route": route, "rank_bound": bound, "goal": goal,
           "filled": all(B.filled(k) for k in orders),
           "closing_rung": log[-1]["rung"] if log else None, "proven_rung": proven_rung,
           "basis": reduced, "unreduced_basis": basis_ops, "seeds_needed": seeds_needed,
-          "capped": capped, "c3_kappa": c3_kappa, "handover": handed,
+          "capped": capped, "c3_kappa": c3_kappa, "kappa_concise": kappa_concise, "star": star,
+          "handover": handed,
           "ladder_order": ladder_order, "skipped_rungs": skipped, "last_resort": last_resort_used,
           "certify": certify, "n_certified": len(certified), "n_uncertified": len(uncertified),
           "known_uncertified": len(known_pending),

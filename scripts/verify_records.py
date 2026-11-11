@@ -165,7 +165,9 @@ def verify(rec: dict, seed: int = 20261110, K_max: int = 6, certify: bool = True
                 failed.append(i)
     out["certified"] = None if not certify else len(ops) - len(failed)
     out["failed"] = failed
-    kmax = max([3] + [order(g) for g in ops if order(g) <= 4]
+    # at h = 1 the filtration is filled at order 4 (1.0.0rc1, Reviewer C: with kmax 3 a record
+    # holding only an order-5 annihilator, and no dims entry for order 4, was confirmed)
+    kmax = max([4 if h == 1 else 3] + [order(g) for g in ops if order(g) <= 4]
                + [int(k) for k in (rec.get("dims") or {})])
     rng = random.Random(f"{seed}:{rec['glsm_id']}")
     best_dims, bound = {}, None

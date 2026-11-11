@@ -82,8 +82,10 @@ Where the large-complex-structure (MUM) assumption enters
 Three conditions on a charge matrix Q (rows = a Z-basis of the relation lattice, dual
 basis J_a of divisor classes):
  (a) the orthant contains the support cone S = Eff^v  <=>  every J_a effective.  Then
-     the orthant sum is the fundamental period.  PFIdeal refuses a degenerate support
-     (support_dimension); an LLL-reduced basis typically fails here.
+     the orthant sum is the fundamental period.  PFIdeal refuses a chart that fails it
+     (support_in_orthant; before 1.0.0rc1 it tested only that S meets the orthant in
+     dimension h, support_dimension, which a chart can pass with S outside the orthant);
+     an LLL-reduced basis typically fails here.
  (b) the orthant contains the Mori cone  <=>  every J_a nef.  Then z = 0 is a point of
      maximal unipotent monodromy, the principal A-determinant is a unit times a monomial
      near 0, and the z^0 parts of the polynomial annihilators form the indicial ideal
@@ -144,6 +146,10 @@ __all__ = [
     "RegionCheck",
     "certify_annihilation",
     "support_dimension",
+    "support_in_orthant",
+    "star_condition",
+    "kappa_is_concise",
+    "require_favorable",
     "support_points",
     "forced_factors",
     "support_core",
@@ -163,6 +169,7 @@ __all__ = [
     "markov_monomials",
     "markov_basis_4ti2",
     "four_ti_2_available",
+    "four_ti_2_info",
     "lattice_basis_is_markov",
     "mixed_square_submatrix",
     "chart_change_matrix",
@@ -1919,14 +1926,18 @@ class PFIdeal:
         Q = self.charges
         if Q is not None:
             neg = tuple(getattr(period, "negative", (0,)))
+            esc = _orthant_escape(Q, neg)
             d = support_dimension(Q, neg)
-            if d < self.h:
+            if esc is not None or d < self.h:
+                why = (f"n = {list(esc[2])} has n_{esc[0]} < 0 and x_j(n) >= 0 for every divisor "
+                       f"column j" if esc is not None else
+                       f"the support meets the orthant in dimension {d} < h11 = {self.h}")
                 raise ValueError(
-                    f"the support of c(n) is only {d}-dimensional (h11 = {self.h}): the "
-                    f"orthant of these coordinates does not contain the support cone, so "
-                    f"the sum over n >= 0 is not the fundamental period and no operator of "
-                    f"positive order can be excluded.  Use a chart whose dual basis is "
-                    f"effective (identity block) or a MUM chart from mum_setup().")
+                    f"condition (a) fails in this chart: the support cone of c(n) is not "
+                    f"contained in the orthant ({why}), so the sum over n >= 0 is not the "
+                    f"fundamental period, and what a certificate proves is about that sum.  "
+                    f"Use a chart whose dual basis is effective (identity block) or a MUM "
+                    f"chart from mum_setup().")
             try:
                 self._pv.enumerator = _SupportEnumerator(Q, neg)
             except Exception:  # pragma: no cover - fall back to brute-force layers
@@ -4559,11 +4570,12 @@ def support_core(charges, support, order: int, negative=(0,)) -> tuple:
 
 
 def support_dimension(charges, negative=(0,)) -> int:
-    """Dimension of the cone {n >= 0 : l_j . n >= 0 for every divisor column j}, the
-    support of the GLSM period in the orthant.  It is h11 when the dual basis is
-    effective (identity block, MUM charts) and smaller for other bases of the relation
-    lattice -- in which case the orthant sum is not the fundamental period and nothing
-    of positive degree is ever ruled out by rows."""
+    """Dimension of the cone {n >= 0 : l_j . n >= 0 for every divisor column j}, the part of
+    the period's support cone S in the orthant.  It is h11 when the dual basis is effective
+    (identity block, MUM charts); when it is smaller nothing of positive degree is ever ruled
+    out by rows.  It is not condition (a), S inside the orthant: a chart can have S meet the
+    orthant in dimension h11 and still leave it (P^1 x P^3[2,4] in the rows l_1 + l_2, l_2,
+    Reviewer C) -- support_in_orthant() tests (a)."""
     rows = [tuple(int(x) for x in r) for r in charges]
     h, ncol = len(rows), len(rows[0])
     neg = set(negative)
@@ -4571,6 +4583,53 @@ def support_dimension(charges, negative=(0,)) -> int:
     ineqs += [([Fraction(rows[a][j]) for a in range(h)], Fraction(0))
               for j in range(ncol) if j not in neg]
     return len(_cone_span(ineqs, h))
+
+
+def _orthant_escape(charges, negative=(0,), spare: bool = False):
+    """A point of the support cone S = {n : x_j(n) = l_j . n >= 0 for every divisor column j}
+    outside the orthant, as (i, j, n) with n_i <= -1 (j None); with spare=True also a point
+    with n_i <= -1 and x_k(n) >= 0 for every divisor column k but one, j.  None when there is
+    none.  Each question is the feasibility of h + 1 rational inequalities in h unknowns
+    (Fourier-Motzkin, exact); a rational point scales to an integer one, so the answers hold
+    over Z^h.  h (m + 1) questions in all with spare=True, m the number of divisor columns."""
+    Q = [tuple(int(x) for x in r) for r in charges]
+    h, ncol = len(Q), len(Q[0])
+    neg = set(negative)
+    div = [j for j in range(ncol) if j not in neg]
+    col = {j: tuple(Q[a][j] for a in range(h)) for j in div}
+    for skip in [None] + (div if spare else []):
+        for i in range(h):
+            rows = [col[k] + (0,) for k in div if k != skip]
+            rows.append(tuple(-int(a == i) for a in range(h)) + (-1,))      # -n_i - 1 >= 0
+            v = _ipoint(rows, h)
+            if v is not None:
+                den = 1
+                for x in v:
+                    den = den * Fraction(x).denominator // math.gcd(den, Fraction(x).denominator)
+                return i, skip, tuple(int(Fraction(x) * den) for x in v)
+    return None
+
+
+def support_in_orthant(charges, negative=(0,)) -> bool:
+    """Condition (a) of the module docstring: the period's support cone S = {n : l_j . n >= 0
+    for every divisor column j} lies in the orthant of the chart `charges`, so that the sum
+    over n >= 0 is the fundamental period (the series a certificate is about).  Equivalently
+    every unit vector is a nonnegative combination of the divisor columns.  True in every MUM
+    chart (S lies in the Mori cone) and in a chart with an identity block; support_dimension()
+    == h11 is weaker (1.0.0rc1, Reviewer C)."""
+    return _orthant_escape(charges, negative) is None
+
+
+def star_condition(charges, negative=(0,)) -> bool:
+    """Condition (*) of Theorem 'the interior identity in a nef chart' (pf_note): every
+    n in Z^h outside the orthant has x_j(n) < 0 for at least two divisor columns j.  It
+    implies condition (a), and holds in every chart nef with respect to the Mori cone of a
+    toric phase or the cap (the theorem); tested here from the charges alone, by h (m + 1)
+    feasibility questions, so a record that stores it does not depend on the Mori cone
+    CYTools returned (recorded with each class since 1.0.0rc1, Reviewer C).  Nothing that
+    "proven" means rests on it: it is what lets a certified operator be checked against
+    every period without Lemma 'the monodromy is irreducible'."""
+    return _orthant_escape(charges, negative, spare=True) is None
 
 
 def _extreme_rays(ineqs, k) -> list:
@@ -4952,8 +5011,33 @@ def four_ti_2_available() -> dict:
     'graver_exe': path or None} (copies elsewhere on the PATH are not used).  Without
     them markov_monomials() is the (larger) Graver set that graver_monomials() computes
     here.  Found is not the same as working: a program that fails is reported in a
-    warning when it is first used."""
+    warning when it is first used.  four_ti_2_info() says the same without the paths."""
     return {"markov_exe": _4ti2_executable("markov"), "graver_exe": _4ti2_executable("graver")}
+
+
+def four_ti_2_info() -> dict:
+    """What a record and solve()'s banner say about 4ti2, without paths (1.0.0rc1: records are
+    published): {'markov': bool, 'graver': bool, 'version': the version of this environment's
+    conda package of 4ti2, or None}.  Which 4ti2 is installed decides the Markov rung, and
+    so the presentation of a basis (not its fingerprint)."""
+    have = four_ti_2_available()
+    return {"markov": have["markov_exe"] is not None, "graver": have["graver_exe"] is not None,
+            "version": _4ti2_version()}
+
+
+def _4ti2_version():
+    """The version of the 4ti2 that conda installed in this environment (conda-meta), or None."""
+    import glob
+    import json
+    import os
+    import sys
+    for f in sorted(glob.glob(os.path.join(sys.prefix, "conda-meta", "4ti2-*.json"))):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                return json.load(fh).get("version")
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def markov_monomials(charges, bound: int = 3) -> frozenset:
@@ -5050,8 +5134,9 @@ def lattice_basis_is_markov(charges) -> bool:
 def check_mum_basis(charges, mori_rays) -> list:
     """Raise unless the rows of `charges` are a lattice basis whose cone contains the
     Mori cone; returns the coefficient vectors of the rays in that basis.  This is the
-    condition for z = 0 to be a MUM point (dual basis nef); support_dimension() only
-    checks the weaker condition that the series is the fundamental period."""
+    condition for z = 0 to be a MUM point (dual basis nef); support_in_orthant() checks
+    the weaker condition (a), that the series is the fundamental period.  With mori_rays
+    the caller's (solve(charges=)), the conclusion is only as good as the rays."""
     Q = [tuple(int(x) for x in r) for r in charges]
     ncol = len(Q[0])
     coords = []
@@ -6287,6 +6372,22 @@ def c3_from_kappa(kappa, h: int) -> dict:
             "s1": h * len(I0[2]) - r, "c3(kappa)": len(I0[3]) - r}
 
 
+def kappa_is_concise(kappa, h: int) -> bool:
+    """Whether the cubic form kappa (kappa[(a,b,c)] = J_a.J_b.J_c, any index order) is concise:
+    no nonzero v with sum_a v_a kappa_abc = 0 for all b, c, i.e. the h x C(h+1, 2) matrix of
+    its slices has rank h.  By the symmetry of the Hilbert function of C[theta]/Ann(kappa)
+    this is dim Ann(kappa)_2 = C(h, 2), the Hilbert function (1, h, h, 1) of Lemma 'the
+    indicial ideal' (H^2 . H^2 = H^4 by Poincare duality); indicial_from_kappa() and
+    c3_from_kappa() assume it.  Recorded with each class since 1.0.0rc1 (Reviewer C)."""
+    kap = {}
+    for key, v in dict(kappa).items():
+        kap[tuple(sorted(int(x) for x in key))] = Fraction(v)
+    quads = list(itertools.combinations_with_replacement(range(h), 2))
+    rows = [[kap.get(tuple(sorted((a, b, c))), Fraction(0)) for (b, c) in quads]
+            for a in range(h)]
+    return _rank_frac(rows) == h
+
+
 # --------------------------------------------------------------------------------------
 # driver: from a CYTools CalabiYau (or a charge matrix + Mori rays) to the PF ideal
 # --------------------------------------------------------------------------------------
@@ -6586,6 +6687,30 @@ def _cytools_kappa(cy, charges) -> dict | None:
         return None
 
 
+def require_favorable(cy):
+    """Raise ValueError unless the polytope of the CYTools CalabiYau `cy` is favorable (N
+    lattice), as solve(points=) does: the theorems are stated for favorable polytopes, where
+    the toric divisors span H^2(X) and dim H^3 of the mirror is 2 h11 + 2.  Since 1.0.0rc1 also
+    on the paths solve(cy=) and from_cytools (Reviewer C).  An object without a polytope is
+    reported in a warning and let through."""
+    poly = None
+    for get in (lambda: cy.polytope(), lambda: cy.triangulation().polytope()):
+        try:
+            poly = get()
+        except Exception:                            # noqa: BLE001 -- try the next way
+            continue
+        if poly is not None:
+            break
+    if poly is None or not hasattr(poly, "is_favorable"):
+        warnings.warn("cannot read the polytope of this CalabiYau object: favorability not "
+                      "checked", RuntimeWarning, stacklevel=3)
+        return
+    if not poly.is_favorable(lattice="N"):
+        raise ValueError("non-favorable polytope: the toric divisors do not span H^2(X), so "
+                         "the GLSM period only sees a sub-family; the theorems behind a proof "
+                         "are stated for favorable polytopes")
+
+
 def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
                  max_order: int = 3, zdeg=None, chart: str = "mum", dense_zdeg: int = 4,
                  verbose: bool = False, mum_chart: str = "census", **kw) -> "PFIdeal":
@@ -6610,6 +6735,7 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
     Mori cone); the C(z) ideal and the rank certificate are the same in both.
     I.setup holds the charts, the Mori coordinates, the monomial sets and (when
     CYTools provides intersection numbers) 'kappa' for check_indicial / report."""
+    require_favorable(cy)                            # 1.0.0rc1: as solve(points=) (Reviewer C)
     Q, rays = _cytools_data(cy, cap)
     setup = mum_setup(Q, rays, basis=basis, chart_method=mum_chart)
     setup["mori_cone"] = _cytools_data.source

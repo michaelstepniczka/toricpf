@@ -11,7 +11,7 @@
 | completeness over C(z), first form | the basis contains C(h,2) independent operators of order 2 and fills I_≤3 (Corollary "cz"), so it generates I_PF | `CzBasis`, `cz_generator_counts()` |
 | completeness over C(z), second form | the ideal generated has holonomic rank ≤ 2h+2, hence *equals* I_PF and its solution space is exactly the span of the periods | `holonomic_rank_bound(ops=...)` |
 | MUM structure (C[z]) | the initial forms at z = 0 have Hilbert function (1,h,h,1,0) = the even cohomology of X | `initial_forms=True`; `hilbert_function()`, `check_indicial(kappa)` |
-| the chart | the orthant contains the support cone (a) and the Mori cone (b); the principal discriminant stays away from 0 | `support_dimension`, `check_mum_basis`, `discriminant_meets_origin` (`diagnostics=True`) |
+| the chart | the orthant contains the support cone (a) and the Mori cone (b); the principal discriminant stays away from 0 | `support_in_orthant` (the class API refuses a chart without (a)), `check_mum_basis`, `discriminant_meets_origin` (`diagnostics=True`); `star_condition` tests (⋆) of Theorem "the interior identity in a nef chart", which each record keeps as `star` |
 
 `solve` stops on whichever of the two completeness proofs succeeds first, and confirms a
 filtration proof with the rank bound (which then succeeds at K = 3, at negligible cost;
@@ -191,6 +191,12 @@ certificates and both null-space paths take the equation columns into account; `
 `cy=` are hypersurfaces only (CYTools has no nef partitions; PALP's `nef.x` or Sage's
 `nef_partitions()` and `Mori_cone()` give the data). `examples/examples.ipynb` starts from
 a scrambled basis of (P¹)⁵[(1,1,1,1,1),(1,1,1,1,1)] and is proven in about a second.
+What PROVEN means for a complete intersection: every operator kills the orthant series, and
+the rank bound closes, exactly as for a hypersurface (both hold for any charge matrix whose
+equation columns are ≤ 0). That the ideal is then the Picard–Fuchs ideal uses Theorem "cz"
+and the irreducibility of the monodromy, which the notes state and prove for hypersurfaces;
+for a complete intersection they are the expected analogues, so its PROVEN is conditional on
+them.
 
 **Which Mori cone.** `solve(points=...)`, `solve(cy=...)` and `from_cytools` use
 `cy.mori_cone_cap(in_basis=False)` — M∩, the intersection of the Mori cones of the

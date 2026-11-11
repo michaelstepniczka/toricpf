@@ -141,3 +141,94 @@ def test_fm_is_the_default_geometry():
     assert '\nGEOMETRY = "fm"\n' in inspect.getsource(mm)
     assert 'geometry="fm"' in inspect.getsource(gp.run)
     assert '"--geometry", choices=("auto", "fm", "normaliz", "both"), default="fm"' in inspect.getsource(gp.main)
+
+
+# ---- 1.0.0rc1, Reviewer C: condition (a), favorability on cy=, and two inputs recorded
+
+L1, L2 = (-2, 1, 1, 0, 0, 0, 0), (-4, 0, 0, 1, 1, 1, 1)              # P^1 x P^3 [2, 4]
+LEAKY = [tuple(a + b for a, b in zip(L1, L2)), L2]                    # rows l_1 + l_2, l_2
+
+
+def test_condition_a_is_tested_not_the_dimension():
+    """B4: in the rows l_1 + l_2, l_2 the support cone meets the orthant in dimension 2 = h but
+    leaves it (n = (1, -1) is l_1), so the orthant sum drops c(1, 0) = 2 of the period.  The
+    class API refused only a support of dimension < h; it now tests condition (a)."""
+    from toricpf.ideal import _orthant_escape, star_condition, support_dimension, support_in_orthant
+    assert support_dimension(LEAKY) == 2 and not support_in_orthant(LEAKY)
+    assert _orthant_escape(LEAKY) == (1, None, (1, -1))
+    with pytest.raises(ValueError, match=r"condition \(a\) fails in this chart"):
+        PFIdeal.from_charges(LEAKY)
+    assert support_in_orthant([L1, L2]) and star_condition([L1, L2])
+    assert PFIdeal.from_charges([L1, L2]).h == 2
+
+
+OCT1, OCT2 = (-4, 0, 0, 1, 1, 1, 1), (0, 1, 1, 0, 0, 0, -2)          # P(1,1,2,2,2)[8]
+
+
+def test_star_condition():
+    """Condition (*) of Theorem 'the interior identity in a nef chart', from the charges alone.
+    It holds in the MUM charts of the examples (nef charts) and implies condition (a).  In the
+    octic's chart 2 l_1 + l_2, l_1 the support is the whole orthant, so (a) holds, but the
+    point n = (1, -1) has x_j(n) < 0 in the exceptional column only: (*) fails, as it may in a
+    chart that is not nef."""
+    from toricpf.ideal import _orthant_escape, star_condition, support_in_orthant
+    n = 0
+    for name, ex in EXAMPLES.items():
+        Q, neg = ex.get("mum_charges"), tuple(ex.get("negative") or (0,))
+        if Q and neg == (0,):
+            assert support_in_orthant(Q) and star_condition(Q), name
+            n += 1
+    assert n >= 2
+    assert support_in_orthant([OCT1, OCT2]) and star_condition([OCT1, OCT2])
+    dense = [tuple(2 * a + b for a, b in zip(OCT1, OCT2)), OCT1]
+    assert support_in_orthant(dense) and not star_condition(dense)
+    i, j, pt = _orthant_escape(dense, spare=True)
+    x = [sum(pt[a] * dense[a][k] for a in range(2)) for k in range(7)]
+    assert pt[i] < 0 and j == 6 and [k for k in range(1, 7) if x[k] < 0] == [6]
+    assert not star_condition(LEAKY) and _orthant_escape(LEAKY, spare=True)[1] is None
+    assert star_condition([(-5, 1, 1, 1, 1, 1)])
+
+
+def test_kappa_is_concise():
+    """The input of Lemma 'the indicial ideal': kappa concise, dim Ann(kappa)_2 = C(h, 2)."""
+    from toricpf.ideal import c3_from_kappa, kappa_is_concise
+    octic = {(0, 0, 0): 8, (0, 0, 1): 4}                    # 4 xi_1^2 (2 xi_1 + 3 xi_2)
+    assert kappa_is_concise(octic, 2) and c3_from_kappa(octic, 2)["dim Ann2"] == 1
+    assert kappa_is_concise({(0, 0, 0): 5}, 1)
+    assert not kappa_is_concise({(0, 0, 0): 1}, 2)          # xi_1^3 needs one variable only
+    assert not kappa_is_concise({}, 1)
+
+
+def test_solve_records_star_and_kappa():
+    cz = _octic(kappa={(0, 0, 0): 8, (0, 0, 1): 4}).setup["cz"]
+    assert cz["star"] is True and cz["kappa_concise"] is True
+    assert _octic().setup["cz"]["kappa_concise"] is None
+
+
+class _Poly:
+    def __init__(self, favorable):
+        self.favorable = favorable
+
+    def is_favorable(self, lattice):
+        assert lattice == "N"
+        return self.favorable
+
+
+class _CY:
+    def __init__(self, favorable):
+        self.p = _Poly(favorable)
+
+    def polytope(self):
+        return self.p
+
+
+def test_cy_inputs_are_checked_for_favorability():
+    """B5: solve(cy=) and from_cytools check favorability, as solve(points=) did."""
+    from toricpf.ideal import from_cytools, require_favorable
+    with pytest.raises(ValueError, match="non-favorable polytope"):
+        solve(cy=_CY(False), verbose=False)
+    with pytest.raises(ValueError, match="non-favorable polytope"):
+        from_cytools(_CY(False))
+    require_favorable(_CY(True))
+    with pytest.warns(RuntimeWarning, match="favorability not checked"):
+        require_favorable(object())

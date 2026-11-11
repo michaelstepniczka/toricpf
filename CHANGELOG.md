@@ -47,3 +47,18 @@ What it contains:
   and numpy. CI tests the pip and uv routes on every push.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class.
+
+From the release reviews (11 Nov 2026, after 1.0.0rc1's text pass):
+- A proven record must carry its proof (operators, a known route, the filtration's or the
+  bound's numbers, its own class's matrix); the ledger tools refuse or flag one that does not.
+- `compare_ledgers.py` compares fingerprints across charts, by moving one basis into the
+  other's chart.
+- Records name versions, not machines or paths (`environment`; 4ti2 as `{markov, graver,
+  version}`), write `basis` expanded, and keep `star` and `kappa_concise`; workers import
+  CYTools before their first class, and the run warns when the installed version does not
+  name the checkout (an editable install keeps the version of its last install).
+- The class API tests condition (a) itself (the support cone inside the orthant) instead of
+  the dimension of its part in the orthant; `solve(cy=)` and `from_cytools` check
+  favorability, as `solve(points=)` did; `verify_records.py` counts order 4 at h11 = 1.
+- For a complete intersection, PROVEN is stated as conditional (the notes prove the
+  comparison with the Picard-Fuchs ideal for hypersurfaces).

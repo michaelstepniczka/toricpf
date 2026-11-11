@@ -20,7 +20,10 @@ favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all b
 the ansatz order by order towards the dimensions Theorem "cz" predicts (C(h,2) operators of
 order 2, then c₃ of order 3) until a generating set over C(z) is proven; it then prints one
 PROVEN line. The only assumption on the polytope is **favorability**. A charge matrix works too
-(`solve(charges=Q, mori_rays=rays)`), including complete intersections (`negative=(0, 1, ...)`).
+(`solve(charges=Q, mori_rays=rays)`), including complete intersections (`negative=(0, 1, ...)`):
+there the certificates and the rank bound are the same, but the notes prove that the ideal found
+is the Picard–Fuchs ideal for hypersurfaces only, so for a complete intersection PROVEN is
+conditional ([guide](docs/guide.md#complete-intersections-and-which-mori-cone)).
 
 ## Install
 

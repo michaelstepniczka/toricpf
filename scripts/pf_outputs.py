@@ -117,9 +117,8 @@ def tables(n: int, out_dir=OUTPUTS) -> dict:
             "n_charts": r.get("n_charts"), "mori_cone": r.get("mori_cone"),
             "dims": _js(r.get("dims")), "seconds": r.get("seconds"),
             "finished": r.get("finished"), "git": env.get("git"),
-            "pf_ideal": env.get("pf_ideal"),
-            "markov": ((env.get("4ti2") or {}).get("markov_exe")
-                       or (env.get("4ti2") or {}).get("py4ti2")),
+            "pf_ideal": env.get("toricpf") or env.get("pf_ideal"),
+            "markov": _markov(env),
             "error": r.get("error")})
         for k, terms in enumerate(r.get("basis_terms") or (), 1):
             basis = r.get("basis") or []
@@ -292,6 +291,16 @@ def load(h11=None, table=None, out_dir=OUTPUTS, parse: bool = True):
         out[t] = df
     out = _dtypes(out)
     return out[table] if table else out
+
+
+def _markov(env: dict):
+    """Where the Markov basis came from, without a path (records before 1.0.0rc1 named the
+    executable): "4ti2" (this environment's), "py4ti2" (the old Python binding), or None (the
+    Graver set stood in for it)."""
+    t = env.get("4ti2") or {}
+    if t.get("markov") is True or t.get("markov_exe"):
+        return "4ti2" + (f" {t['version']}" if t.get("version") else "")
+    return "py4ti2" if t.get("py4ti2") else None
 
 
 def to_operator(terms, h=None):
