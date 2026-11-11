@@ -229,6 +229,9 @@ def test_gv_invariants_against_the_literature(octic):
     quintic (CDGP), P^5[3,3] (Libgober-Teitelbaum) and the octic (CDFKM, HKTY table)."""
     assert A.gv_invariants(charges=[[-5, 1, 1, 1, 1, 1]], kappa={(0, 0, 0): 5}, degree=4) == {
         (1,): 2875, (2,): 609250, (3,): 317206375, (4,): 242467530000}
+    assert A.gv_invariants(charges=[[-5, 1, 1, 1, 1, 1]], kappa=5, degree=2) == {(1,): 2875, (2,): 609250}
+    with pytest.raises(ValueError):                          # a number is kappa only for h = 1
+        A.yukawa_series(charges=OCTIC["charges"], kappa=8)
     ex = EXAMPLES["P5_33"]
     assert A.gv_invariants(charges=ex["charges"], negative=(0, 1), kappa={(0, 0, 0): 9}, degree=3) == {
         (1,): 1053, (2,): 52812, (3,): 6424326}

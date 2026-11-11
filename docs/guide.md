@@ -202,7 +202,8 @@ With `charges=` and `mori_rays=` the rays are used as given.
 
 ## After the proof
 
-`toricpf.analysis` takes a `solve()` result `I` (its MUM chart `I.setup["charges"]`, its proven
+`toricpf.analysis` (demonstrated in `examples/analysis.ipynb`) takes a `solve()` result `I` (its
+MUM chart `I.setup["charges"]`, its proven
 basis, and `I.setup["kappa"]` when CYTools gave it or `solve(kappa=...)` was passed).
 Conventions: z^l = (−1)^{l₀} a^l for a relation l, as in HKTY, so that ϖ₀ = Σ c(n) zⁿ with
 c(n) > 0; θ_a = z_a ∂/∂z_a; the Yukawa couplings are K_ijk = ⟨Π, θ_iθ_jθ_kΠ⟩ in the

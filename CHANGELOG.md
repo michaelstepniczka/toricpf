@@ -35,7 +35,8 @@ What it contains:
   exactly from the operator); the components of the GKZ
   discriminant (`discriminant_locus`); the Riemann symbol of a one-parameter operator
   (`riemann_symbol`); the genus-0 Gopakumar-Vafa invariants (`gv_invariants`; from a
-  one-parameter operator alone, `gv_from_operator`), which reproduce the published tables.
+  one-parameter operator alone, `gv_from_operator`), which reproduce the published tables. The
+  notebook `examples/analysis.ipynb` explains and demonstrates them.
 - The scans: `scripts/generate_pf.sh` and the steps it runs, partial records and progress logs,
   the ledger tools (merge, verify, audit, compare) and the reports.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with

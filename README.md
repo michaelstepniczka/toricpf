@@ -77,7 +77,8 @@ low-order generators are not exhibited. `solve()` runs until the basis is filled
 
 ## After the proof
 
-`toricpf.analysis` works on a `solve()` result (docs/guide.md, "After the proof"):
+`toricpf.analysis` works on a `solve()` result (docs/guide.md, "After the proof"; the notebook
+`examples/analysis.ipynb` explains and demonstrates each function):
 
 ```python
 from toricpf import analysis

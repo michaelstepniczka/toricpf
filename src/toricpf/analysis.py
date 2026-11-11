@@ -680,6 +680,11 @@ def _chart_data(obj, charges, kappa, negative):
     Q = [tuple(int(x) for x in r) for r in Q]
     if negative == (0,):
         Q = charges_with_origin(Q)
+    if kappa is not None and not isinstance(kappa, dict):
+        if len(Q) != 1:
+            raise ValueError("kappa as a number is only meaningful for one parameter: pass "
+                             "{(i, j, k): value}")
+        kappa = {(0, 0, 0): kappa}               # one parameter: the degree J^3
     return Q, kappa, negative, ops
 
 
