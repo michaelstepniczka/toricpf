@@ -11,6 +11,7 @@ locus, and for one parameter the Riemann symbol of the operator.
     D = analysis.discriminant_locus(I)                      # the components of the GKZ discriminant
     print(analysis.riemann_symbol(I))                       # h = 1: the Riemann symbol of L
     analysis.gv_invariants(I, kappa=kappa, degree=4)        # genus-0 instanton numbers n_d
+    B.transform_curves(n)                                   # the classes in the other basis
 
 Conventions.  The coordinates are those of a charge matrix Q (origin column first): z^l =
 (-1)^{l_0} a^l for a relation l, as in HKTY, so that the fundamental period is sum c(n) z^n with
@@ -52,6 +53,9 @@ How they are computed.
     checks the normalization and the sign conventions of everything above end to end.  For a
     one-parameter operator alone (no GLSM data, as the operator lists give it): the Frobenius
     solutions of the operator for the mirror map and the operator's own Yukawa coupling.
+    cygv_input gives cygv (the HKTY procedure in Rust, which CYTools' compute_gvs calls) the same
+    classes, and compare_gv compares two lists; BasisChange.transform_curves moves the classes
+    to another basis (CYTools': d -> N^T d).
 """
 from __future__ import annotations
 
@@ -403,6 +407,26 @@ class BasisChange:
                     den = _pmul(den, D)
             out[b] = RationalFunction(acc, den, h).substitute_monomials(N)
         return out
+
+    def transform_curves(self, classes):
+        """Curve classes from the source chart to the target chart: d_target = N^T d, since the
+        class sum_a d_a C_source^(a) is sum_b (N^T d)_b C_target^(b) (Q_source = N Q_target; the
+        C^(a) are the rows of the charts, dual to the J_a).  A tuple gives a tuple; a dict
+        {d: value} (gv_invariants' output, say) gives {N^T d: value}; another iterable a list.
+        For a CYTools target the result is in CYTools' curve basis (dual to cy.divisor_basis())
+        when its glsm_charge_matrix is the identity on the divisor basis's columns."""
+        h, N = self.h, self.N
+
+        def move(d):
+            d = tuple(int(x) for x in d)
+            if len(d) != h:
+                raise ValueError(f"a curve class has {h} coordinates here, not {len(d)}")
+            return tuple(sum(d[a] * int(N[a][b]) for a in range(h)) for b in range(h))
+        if isinstance(classes, dict):
+            return {move(d): v for d, v in classes.items()}
+        if isinstance(classes, tuple) and all(isinstance(x, int) for x in classes):
+            return move(classes)
+        return [move(d) for d in classes]
 
     def __repr__(self):
         return (f"<BasisChange h={self.h}: {len(self.operators)} operators; N = {self.N}"
@@ -1977,6 +2001,50 @@ def gv_invariants(obj=None, *, charges=None, kappa=None, negative=None, degree: 
     return {d: v for d, v in n.items() if v}
 
 
+def cygv_input(obj=None, *, charges=None, kappa=None, negative=None) -> dict:
+    """The arguments of cygv's compute_gv (generators, grading_vector, q, intnums) for the same
+    curve classes as gv_invariants: q the chart's rows without the origin column (cygv adds the
+    anticanonical hypersurface), generators the unit vectors (the chart's orthant, which contains
+    the Mori cone at a MUM point), grading_vector all ones (so cygv's max_deg is gv_invariants'
+    degree), intnums kappa in the basis dual to the rows.  Hypersurfaces only (a complete
+    intersection needs cygv's nefpart).  Then
+
+        args = analysis.cygv_input(I, kappa=kappa)
+        theirs = dict(cygv.compute_gv(args["generators"], args["grading_vector"], args["q"],
+                                      args["intnums"], max_deg=D))
+        analysis.compare_gv(analysis.gv_invariants(I, kappa=kappa, degree=D), theirs)"""
+    Q, kappa, negative, _ = _chart_data(obj, charges, kappa, negative)
+    if kappa is None:
+        raise ValueError("cygv needs the intersection numbers: pass kappa=")
+    if tuple(negative) != (0,):
+        raise ValueError("cygv_input handles hypersurfaces only: a complete intersection needs "
+                         "cygv's nefpart")
+    h = len(Q)
+    intnums = {}
+    for k, v in kappa.items():
+        v = Fraction(v)
+        if v:
+            intnums[tuple(sorted(int(i) for i in k))] = int(v) if v.denominator == 1 else v
+    return {"generators": [[int(a == b) for b in range(h)] for a in range(h)],
+            "grading_vector": [1] * h,
+            "q": [list(r[1:]) for r in Q],
+            "intnums": intnums}
+
+
+def compare_gv(ours, theirs) -> dict:
+    """Two lists of GV invariants {class: n} (zeros ignored): 'both' (classes in both),
+    'agree' (of these, with equal invariants), 'differ' [(class, ours, theirs)], 'only_ours'
+    and 'only_theirs' [(class, n)] -- classes one side has and the other does not, expected when
+    the two were truncated differently (another grading vector or degree)."""
+    a = {tuple(int(x) for x in d): v for d, v in ours.items() if v}
+    b = {tuple(int(x) for x in d): v for d, v in theirs.items() if v}
+    both = sorted(set(a) & set(b), key=lambda d: (sum(d), d))
+    differ = [(d, a[d], b[d]) for d in both if Fraction(a[d]) != Fraction(b[d])]
+    return {"both": len(both), "agree": len(both) - len(differ), "differ": differ,
+            "only_ours": sorted(((d, a[d]) for d in set(a) - set(b)), key=lambda t: (sum(t[0]), t[0])),
+            "only_theirs": sorted(((d, b[d]) for d in set(b) - set(a)), key=lambda t: (sum(t[0]), t[0]))}
+
+
 def gv_from_operator(L, kappa=1, degree: int = 6) -> dict:
     """Genus-0 instanton numbers of a one-parameter operator of order 4 with a point of maximal
     unipotent monodromy at z = 0 (P_0(theta) = c theta^4), as the operator lists give them: the
@@ -2106,4 +2174,4 @@ def report(obj, *, kappa=None, yukawa: bool = True, max_unknowns: int = 1500) ->
 
 
 __all__ += ["configuration_faces", "parse_one_parameter", "poly_str", "upoly_str", "report",
-            "gv_invariants", "gv_from_operator"]
+            "gv_invariants", "gv_from_operator", "cygv_input", "compare_gv"]

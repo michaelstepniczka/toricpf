@@ -36,8 +36,11 @@ What it contains:
   exactly from the operator); the components of the GKZ
   discriminant (`discriminant_locus`); the Riemann symbol of a one-parameter operator
   (`riemann_symbol`); the genus-0 Gopakumar-Vafa invariants (`gv_invariants`; from a
-  one-parameter operator alone, `gv_from_operator`), which reproduce the published tables. The
-  notebook `examples/analysis.ipynb` explains and demonstrates them.
+  one-parameter operator alone, `gv_from_operator`), which reproduce the published tables;
+  curve classes in another basis (`BasisChange.transform_curves`, CYTools' curve basis
+  included); the inputs for cygv's `compute_gv` on the same classes (`cygv_input`) and a
+  comparison of two lists (`compare_gv`). The notebook `examples/analysis.ipynb` explains and
+  demonstrates them, h11 = 1 to 4, with the references they are compared with.
 - The scans: `scripts/generate_pf.sh` and the steps it runs, partial records and progress logs,
   the ledger tools (merge, verify, audit, compare) and the reports.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with

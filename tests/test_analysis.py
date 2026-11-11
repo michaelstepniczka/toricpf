@@ -292,3 +292,83 @@ def test_four_and_five_parameters():
     B = A.change_basis(I, "input")
     Ninv = [[int(x) for x in r] for r in inv_q(B.N)]
     assert all(I.contains(g.change_chart(Ninv).strip_content()) for g in B.operators)
+
+
+# ------------------------------------------------------------------ curve classes, cygv
+
+def test_transform_curves(octic):
+    """Curve classes in another basis, d -> N^T d: the GV invariants moved to the chart of the
+    published operators are those computed there, and in a CYTools basis (the charge matrix the
+    identity on the divisor basis's columns) a class's coordinates are its intersections with
+    the basis divisors."""
+    from toricpf.ideal import charges_with_origin
+    n = A.gv_invariants(octic, degree=4)
+    B = A.change_basis(octic, OCTIC["mum_charges"])
+    assert B.transform_curves(n) == A.gv_invariants(charges=OCTIC["mum_charges"], kappa=B.kappa,
+                                                    degree=4)
+    assert B.transform_curves((1, 0)) == (0, 1)
+    assert B.transform_curves([(1, 0), (2, 1)]) == [(0, 1), (1, 2)]
+    cy = _FakeCY([[-8, 1, 1, 2, 2, 2, 0], [-4, 0, 0, 1, 1, 1, 1]], [1, 6],
+                 {(0, 0, 0): 0, (0, 0, 1): 0, (0, 1, 1): 4, (1, 1, 1): -16})
+    Bc = A.change_basis(octic, cy)
+    Q = charges_with_origin(octic.setup["charges"])
+    classes = sorted(n)
+    for d, c in zip(classes, Bc.transform_curves(classes)):
+        assert list(c) == [sum(d[a] * Q[a][j] for a in range(2)) for j in cy.basis]
+    with pytest.raises(ValueError):
+        B.transform_curves((1, 0, 0))
+
+
+def test_cygv_input_and_compare_gv():
+    from toricpf.ideal import charges_with_origin
+    assert A.cygv_input(charges=[[-5, 1, 1, 1, 1, 1]], kappa=5) == {
+        "generators": [[1]], "grading_vector": [1], "q": [[1, 1, 1, 1, 1]], "intnums": {(0, 0, 0): 5}}
+    a = A.cygv_input(charges=OCTIC["charges"], kappa=OCTIC_KAPPA)
+    assert a["intnums"] == {(0, 0, 0): 8, (0, 0, 1): 4}
+    assert a["q"] == [list(r[1:]) for r in charges_with_origin(OCTIC["charges"])]
+    assert a["generators"] == [[1, 0], [0, 1]] and a["grading_vector"] == [1, 1]
+    with pytest.raises(ValueError):                          # a complete intersection
+        A.cygv_input(charges=EXAMPLES["P5_33"]["charges"], negative=(0, 1), kappa=9)
+    with pytest.raises(ValueError):                          # no kappa
+        A.cygv_input(charges=OCTIC["charges"])
+    r = A.compare_gv({(1,): 2875, (2,): 609250, (3,): 1},
+                     {(1,): 2875, (2,): 609250, (3,): 2, (4,): 5, (5,): 0})
+    assert r["both"] == 3 and r["agree"] == 2 and r["differ"] == [((3,), 1, 2)]
+    assert r["only_ours"] == [] and r["only_theirs"] == [((4,), 5)]
+
+
+def test_gv_against_cygv():
+    """cygv (the HKTY procedure in Rust, which CYTools' compute_gvs calls) on the same classes:
+    the quintic, the octic and (P^1)^4[2,2,2,2].  Skipped without cygv (pip install cygv)."""
+    import itertools
+    cygv = pytest.importorskip("cygv")
+    cases = [(dict(charges=[[-5, 1, 1, 1, 1, 1]], kappa=5), 4),
+             (dict(charges=OCTIC["charges"], kappa=OCTIC_KAPPA), 4),
+             (dict(charges=EXAMPLES["P1FOUR"]["charges"],
+                   kappa={t: 2 for t in itertools.combinations(range(4), 3)}), 2)]
+    for kw, deg in cases:
+        a = A.cygv_input(**kw)
+        theirs = dict(cygv.compute_gv(a["generators"], a["grading_vector"], a["q"], a["intnums"],
+                                      max_deg=deg))
+        r = A.compare_gv(A.gv_invariants(degree=deg, **kw), theirs)
+        assert r["both"] and not r["differ"] and not r["only_ours"] and not r["only_theirs"], r
+
+
+@pytest.mark.slow
+def test_four_parameter_yukawa_couplings():
+    """(P^1)^4[2,2,2,2]: the Yukawa couplings as rational functions with one denominator, the
+    principal component (degree 8), both checks against the operators; moved to another MUM
+    chart (rows l1, l2 - l1, l3, l4 - l3) they equal the series computed there."""
+    import itertools
+    ex = EXAMPLES["P1FOUR"]
+    kap4 = {t: 2 for t in itertools.combinations(range(4), 3)}
+    I = toricpf.solve(charges=ex["charges"], mori_rays=ex["mori_rays"], kappa=kap4, verbose=False)
+    Y = A.yukawa_couplings(I)
+    assert Y.checks == {"symbols": True, "pde": True}
+    assert len(Y.components) == 1 and A._pdeg(Y.components[0]) == 8 and Y.lcm_exponents == (1,)
+    Q = ex["charges"]
+    T = [list(Q[0]), [b - a for a, b in zip(Q[0], Q[1])], list(Q[2]), [b - a for a, b in zip(Q[2], Q[3])]]
+    B = A.change_basis(I, T)
+    K = B.transform_yukawa(Y)
+    S = A.yukawa_series(charges=T, kappa=B.kappa, degree=5)
+    assert all(K[w].series(5) == {m: c for m, c in S[w].items() if sum(m) <= 5} for w in S)

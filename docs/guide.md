@@ -216,7 +216,10 @@ whose coordinates are dual to its divisor basis), or `"input"` (the chart the so
 given). It returns the basis operators there (stripped of the monomial content the change
 creates, normalized), κ transported as a 3-tensor, and for a CYTools target CYTools' own κ
 in that chart (`B.kappa_agrees()` compares the two — a check of both). `B.transform_yukawa(Y)`
-moves Yukawa couplings the same way. `columns=` matches a target that lists the points in
+moves Yukawa couplings the same way, and `B.transform_curves(n)` curve classes: Σ_a d_a C^(a) =
+Σ_b (Nᵀd)_b C'^(b), so `gv_invariants`' output moves to {Nᵀd: n_d}. For a CYTools target these
+are the intersection numbers with CYTools' basis divisors (its charge matrix is the identity on
+the divisor basis's columns), the coordinates CYTools labels its invariants with. `columns=` matches a target that lists the points in
 another order. A target chart need not be a MUM chart; the operators are the same D-module.
 
 **Yukawa couplings.** `yukawa_couplings(I, kappa=...)` returns K_ijk = P_ijk / Q_ijk with
@@ -242,7 +245,12 @@ that identity test — the standard of the multimodular reconstructions — and 
 series through `Y.verified_to`. For one parameter the coupling comes
 exactly from the operator: θK = −(A₃/2A₄)K, solved through the local exponents
 (K = κ Π_f (f/f(0))^{(Σρ_f − 6)/2}) and checked by substitution (`Y.checks["ode"]`).
-`yukawa_series(I, kappa=..., degree=d)` gives the exact series alone.
+`yukawa_series(I, kappa=..., degree=d)` gives the exact series alone. At h¹¹ = 4,
+(P¹)⁴[2,2,2,2] reconstructs with the defaults (one denominator, the principal component, of
+degree 8 with 495 terms; both checks pass; two minutes with the pure-Python stand-in for FLINT).
+Where the principal component is beyond `max_unknowns` (the Kreuzer–Skarke examples at
+h¹¹ = 4, 5, Hulek–Verrill with degree 16 in five variables), `components=` takes a denominator
+known otherwise.
 
 **Discriminant.** `discriminant_locus(I)` lists the components of the principal
 A-determinant of the GKZ system — the singular locus of the Picard–Fuchs system away from the
@@ -254,6 +262,15 @@ degree up to `max_unknowns` monomials (1500 by default: a minute or so with FLIN
 and checked on fresh points. Pyramids contribute their base's component once; a dual-defective
 face contributes none. At h¹¹ ≥ 4 the principal component can exceed the default bound; the
 face components come out regardless.
+
+The principal component is the discriminant of the whole configuration — at a generic point of
+it the hypersurface has one node: the conifold locus. A face component is where the part of the
+equation supported on the face is singular. Candelas–de la Ossa–Kuusela (SciPost Phys. 20, 028
+(2026), arXiv:2405.08067), computing local zeta functions from the Picard–Fuchs system, divide by
+S_n = Δ^{n−4} Y^{n−2} W (their §3.5): Δ the conifold locus (the principal component), Y the other
+discriminant components (the face components), W the apparent singularities of the sections they
+choose (not a discriminant component; not computed here). For the octic (their §4.1, φ₂ = z₀,
+φ₁ = z₁) the two components are their Δ and Y = 4φ₁ − 1.
 
 **Riemann symbol.** `riemann_symbol(L)` for a one-parameter operator — a `PFOperator`, a solve
 result with h = 1, or a string written as the operator lists write them
@@ -274,4 +291,23 @@ conventions of the Yukawa couplings end to end; a non-integral value would point
 or chart. `gv_from_operator(L, kappa, degree=d)` does the same for a one-parameter operator of
 order 4 alone (a string as the operator lists write it, no GLSM data): the Frobenius solutions
 of the operator for the mirror map and its own Yukawa coupling; with κ = 1 it gives n_d/κ.
+`cygv_input(I, kappa=...)` gives cygv's `compute_gv` (A. Rios Tascon's HKTY procedure in Rust,
+which CYTools' `compute_gvs` calls) the same classes — the chart's rows without the origin
+column, κ, the orthant as the cone, the grading (1, …, 1), so that `max_deg` is our degree — and
+`compare_gv(ours, theirs)` lists agreements, differences and classes only one side has
+(hypersurfaces only: a complete intersection needs cygv's nef partition).
 `report(I)` prints all of the above for one result.
+
+**What it is compared with.** Conventions and the Frobenius method: Hosono–Klemm–Theisen–Yau,
+Commun. Math. Phys. 167 (1995) 301 (hep-th/9308122) and Nucl. Phys. B 433 (1995) 501
+(hep-th/9406055). The quintic's invariants: Candelas–de la Ossa–Green–Parkes, Nucl. Phys. B 359
+(1991) 21. The octic's operators, discriminant, couplings and invariants: Candelas–de la Ossa–
+Font–Katz–Morrison, Nucl. Phys. B 416 (1994) 481 (hep-th/9308083), and HKTY. P⁵[3,3] and
+X(2,2,2,2): Libgober–Teitelbaum, IMRN 1993, 29 (alg-geom/9301001). The principal A-determinant:
+Gelfand–Kapranov–Zelevinsky, *Discriminants, Resultants, and Multidimensional Determinants*
+(1994); the Horn–Kapranov parametrization: Kapranov, Math. Ann. 290 (1991) 277. The discriminant's
+factors in the zeta-function method: Candelas–de la Ossa–Kuusela, SciPost Phys. 20, 028 (2026).
+One-parameter operators: Almkvist–van Enckevort–van Straten–Zudilin, math/0507430, and the
+Calabi–Yau operator database and CYCluster. Hulek–Verrill: Candelas–de la Ossa–Kuusela–McGovern,
+SciPost Phys. 15, 144 (2023). cygv: github.com/ariostas/cygv, after Demirtas–Kim–McAllister–
+Moritz–Rios-Tascon, arXiv:2303.00757; CYTools: arXiv:2211.03823. The notebook lists them in full.

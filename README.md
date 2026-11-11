@@ -86,13 +86,18 @@ B = analysis.change_basis(I, cy)                # the operators and κ in CYTool
 Y = analysis.yukawa_couplings(I, kappa=kappa)   # K_ijk(z) = P_ijk / Q_ijk, K(0) = κ
 D = analysis.discriminant_locus(I)              # the components of the GKZ discriminant
 print(analysis.riemann_symbol(I))               # one parameter: the local exponents
-analysis.gv_invariants(I, kappa=kappa)          # genus-0 Gopakumar–Vafa invariants
+n = analysis.gv_invariants(I, kappa=kappa)      # genus-0 Gopakumar–Vafa invariants
+B.transform_curves(n)                           # their classes in CYTools' basis
 ```
 
 The Yukawa couplings agree with the published ones for the quintic, P⁵[3,3] and the octic
 X₈(1,1,2,2,2), the discriminant components with the octic's Δ and 1 − 4y, and the
 Gopakumar–Vafa invariants computed from them with the published tables (2875, 609250, …;
-the octic's 640, 4, 10032, 72224, …).
+the octic's 640, 4, 10032, 72224, …); `cygv_input` and `compare_gv` compare them with cygv, the
+HKTY procedure that CYTools' `compute_gvs` uses. At h¹¹ = 4, (P¹)⁴[2,2,2,2] gives its 20 couplings
+as rational functions; where the principal discriminant component is too large to interpolate
+(the Kreuzer–Skarke examples at h¹¹ = 4, 5, Hulek–Verrill), the series and the invariants still
+work.
 
 ## Results
 
