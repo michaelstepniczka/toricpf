@@ -62,3 +62,8 @@ From the release reviews (11 Nov 2026, after 1.0.0rc1's text pass):
   favorability, as `solve(points=)` did; `verify_records.py` counts order 4 at h11 = 1.
 - For a complete intersection, PROVEN is stated as conditional (the notes prove the
   comparison with the Picard-Fuchs ideal for hypersurfaces).
+- The hand-over hook has a stated contract (`state["api"]` = 1; any dict stops the ladder; JSON
+  only; the core's keys win); an unknown keyword of `solve()` is named as such.
+- The notebooks' stored outputs are cleared (they held the author's paths); a test keeps paths
+  out of them. `toricpf.analysis` is a provisional API. `bench_ladder.py --box-max` defaults to
+  0. Internal references and stale statements went from the docs and docstrings.
