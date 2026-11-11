@@ -2,27 +2,18 @@
 toricpf.driver -- the Picard-Fuchs ideal of a toric hypersurface from its polytope,
 with no assumption that the Mori cone is simplicial or unimodular.
 
-Entry points:
+    I = solve(points=...)             # a proven generating set of the ideal over C(z)
+    I.setup["cz"]["basis"]
 
-    solve(points=...)                 # THE ONE TO USE: a proven generating set over C(z)
-    run_cytools(points, ...)          # CYTools, one fixed ansatz, full report
-    run_from_data(Q, mori_rays, ...)  # no CYTools: a charge matrix and the Mori-cone rays
-    run_from_operators(Q, ops, Q_mum) # operators from an older run: certify, rank, chart
-
-solve() is Algorithm 'Solve' of the note: the ladder of z-monomial sets, driven order by
-order by the dimensions of Theorem 'cz' through a CzBasis, stopping on either proof of
-completeness, certifying only the basis, and computing nothing for C[z] unless asked
-(initial_forms=True, diagnostics=True).  The older entry points below go through:
-  1. a MUM chart: h nef lattice classes spanning a unimodular simplicial subcone of the
-     Kahler cone (mum_setup; rays, parallelepiped points, or a stellar descent);
-  2. the period in that chart (GLSMPeriod, the closed form);
-  3. the GKZ box operators of the Mori rays as certified seeds (seed_gkz);
-  4. the search, order by order, with the Markov/Graver monomials or a z-degree bound
-     -- either directly in the MUM chart (chart='mum') or in a dense chart followed by
-     change_chart + saturate (chart='dense', for thin MUM supports);
-  5. report(): C(z)-dimensions and minimal set, the holonomic-rank certificate (== 2h+2
-     proves the ideal is I_PF over C(z)), Hilbert function (1,h,h,1,0), certify_all,
-     and the comparison with the intersection ring when kappa is available.
+solve() is Algorithm 'Solve' of the note: a MUM chart (mum_setup), the period there
+(GLSMPeriod, the closed form), the GKZ box operators of the Mori rays as certified seeds,
+then the ladder of z-monomial sets (the Mori rung, Markov, the Graver levels, the lattice
+powers; boxes on request), driven order by order by the dimensions of Theorem 'cz' through a
+CzBasis, certifying only the operators new over C(z), and stopping on either proof of
+completeness (the filled filtration, or the holonomic rank bound 2h+2).  Everything is
+about the ideal over C(z): the polynomial ideal over C[z]<theta> (initial forms, saturation)
+is not part of this package since 1.0.0rc2, nor are the entry points from before solve()
+(run_cytools, run_from_data, run_from_operators).
 """
 
 import json
@@ -61,27 +52,6 @@ def default_mum_chart(h, *, from_polytope, basis=0):
     return "census"
 
 
-def run_cytools(points, *, max_order=3, zdeg="markov", cap=True, basis=0, chart="mum",
-                dense_zdeg=3, verbose=True):
-    """points: the vertices (or all lattice points) of the reflexive 4-polytope, read in
-    the N lattice as CYTools does (the fan polytope)."""
-    from cytools import Polytope
-
-    p = Polytope(points)
-    if not p.is_favorable(lattice="N"):
-        raise ValueError("non-favorable polytope: the toric divisors do not span H^2(X), so "
-                         "the GLSM period only sees a sub-family; favorability is the one "
-                         "assumption that remains")
-    t = p.triangulate()                      # fine, regular, star
-    cy = t.cy() if hasattr(t, "cy") else t.get_cy()
-    print(f"h11 = {cy.h11()}, h21 = {cy.h21()}")
-    I = from_cytools(cy, cap=cap, basis=basis, max_order=max_order, zdeg=zdeg, chart=chart,
-                     dense_zdeg=dense_zdeg, verbose=verbose)
-    describe_setup(I.setup)
-    I.report(kappa=I.setup.get("kappa"))
-    return I
-
-
 def describe_setup(setup):
     n = setup.get("n_bases")
     ch = setup.get("chart_choice")
@@ -98,55 +68,6 @@ def describe_setup(setup):
     if m is not None or g is not None:      # lazy setups compute these only when reached
         print("Markov/Graver monomials:", "-" if m is None else len(m), "/",
               "-" if g is None else len(g))
-
-
-def run_from_data(Q, mori_rays, *, max_order=3, zdeg="markov", basis=0, verbose=True, kappa=None):
-    """Q: any lattice basis of relations (origin column first, rows summing to 0);
-    mori_rays: Mori-cone generators as relation vectors (extremal or not)."""
-    setup = mum_setup(Q, mori_rays, basis=basis)
-    describe_setup(setup)
-    print("principal discriminant meets z = 0 in this chart:", discriminant_meets_origin(setup["charges"])[0])
-    I = PFIdeal.from_charges(setup["charges"], mori_rays=mori_rays)
-    I.setup = setup
-    seeds = I.seed_gkz(relations=mori_rays)
-    print(f"seeded {len(seeds)} GKZ box operators (orders {[g.order for g in seeds]}); "
-          f"Hilbert function of the GKZ ideal: {I.hilbert_function()}")
-    zset = {"mori": setup["mori_monomials"], "graver": setup["graver_monomials"],
-            "markov": setup["markov_monomials"]}.get(zdeg, zdeg)
-    t0 = time.perf_counter()
-    for k in range(2, max_order + 1):
-        I.search(k, zset, verbose=verbose)
-        print(f"      after order {k}: Hilbert {I.hilbert_function()}   [{time.perf_counter() - t0:.0f}s]")
-    I.report(kappa=kappa)
-    return I
-
-
-def run_from_operators(Q, ops, Q_mum=None, *, mori_rays=None, kappa=None, index_base=0):
-    """Operators from another run (strings or PFOperators) in the chart Q: certify them,
-    prove the holonomic rank, extract the C(z)-minimal set; and, with Q_mum (or
-    mori_rays, from which a MUM chart is built), move to the MUM chart, saturate and
-    check the Hilbert function.  Returns (I, J) with J the MUM-chart ideal (or None)."""
-    h = len(Q)
-    I = PFIdeal.from_charges(Q)
-    for op in ops:
-        if isinstance(op, str):
-            op = PFOperator.from_string(op, h, index_base=index_base)
-        I.add(op)
-    if kappa is not None:
-        I.setup["kappa"] = kappa
-    print("in the given chart:")
-    I.report(kappa=kappa)
-    J = None
-    if Q_mum is None and mori_rays is not None:
-        Q_mum = mum_setup(Q, mori_rays)["charges"]
-    if Q_mum is not None:
-        J = I.change_chart(Q_mum)
-        print("\nin the MUM chart", [list(r) for r in Q_mum])
-        print("Hilbert function before saturation:", J.hilbert_function())
-        added = J.saturate(verbose=True)
-        print(f"saturation added {len(added)} operator(s)")
-        J.report(kappa=J.setup.get("kappa"))
-    return I, J
 
 
 # The backend solve() uses unless told otherwise: toricpf.multimodular with series-free rows,
@@ -553,9 +474,14 @@ def cost_ordered_rungs(setup, *, lattice_powers=(("markov", 2), ("graver", 2), (
 
 
 def macaulay_level(macaulay) -> int:
-    """0 (off), 1 (diagnostic), 2 (+ polynomial multipliers), 3 (+ rational multipliers)."""
-    return {None: 0, False: 0, "off": 0, "diagnostic": 1, "polynomial": 2, "rational": 3,
-            True: 3}.get(macaulay, 3)
+    """0 (off), 1 (diagnostic), 3 (rational multipliers).  Level 2, polynomial multipliers
+    (macaulay="polynomial"), left with the C[z] tools in 1.0.0rc2: it never recovered a
+    missing generator on a real case."""
+    levels = {None: 0, False: 0, "off": 0, "diagnostic": 1, "rational": 3, True: 3}
+    if macaulay not in levels:
+        raise ValueError("macaulay must be 'off' (or False), 'diagnostic' or 'rational' (or "
+                         "True); 'polynomial' is not part of this package since 1.0.0rc2")
+    return levels[macaulay]
 
 
 # r3.11.76: the two consistency checks every solve gets for free, which no longer only warn
@@ -592,7 +518,7 @@ def _dims_tripwire(B, orders, where: str) -> None:
 
 
 def macaulay_step(I, B, high_seeds, *, level: int, kmax: int, K_max: int = 6, macaulay_K=None,
-                  macaulay_zdeg: int = 1, macaulay_max: int = 20000, macaulay_degree: int = 40,
+                  macaulay_max: int = 20000, macaulay_degree: int = 40,
                   certified=None, verbose: bool = False):
     """The Macaulay step of solve(): B is a CzBasis proven (by the rank route, together with
     `high_seeds`) to generate I_PF, with some order k <= kmax short of its target.  The
@@ -601,7 +527,6 @@ def macaulay_step(I, B, high_seeds, *, level: int, kmax: int, K_max: int = 6, ma
 
       level 1  filtered_dimensions for K = kmax, kmax+1, ... until every short order is
                located (at most max(macaulay_K, K_max)): where they are;
-      level 2  + low_order_members at that K (polynomial multipliers, exact);
       level 3  + low_order_members_cz at that K (rational multipliers, interpolated from
                the echelon-canonical basis; each result certified before it may enter the
                basis).  This recovers generators whose canonical representatives have
@@ -638,29 +563,6 @@ def macaulay_step(I, B, high_seeds, *, level: int, kmax: int, K_max: int = 6, ma
         if all(reach[k] is not None for k in short):
             break
     added, tried = [], []
-    if level >= 2:
-        # polynomial multipliers z^c theta^d, at the K where the missing generators first
-        # appear (a larger K only adds unknowns: the exact kernel at K = 6 on the h11 = 4
-        # model took most of 135 s and found nothing)
-        for k in list(short):
-            K = reach.get(k)
-            if K is None or B.filled(k):
-                continue
-            for zd in range(0, macaulay_zdeg + 1):
-                if B.filled(k):
-                    break
-                try:
-                    new = I.low_order_members(gens_m, k, K, zd, max_unknowns=macaulay_max)
-                except ValueError as e:
-                    tried.append((K, zd, k, str(e)))
-                    continue
-                tried.append((K, zd, k, len(new)))
-                for g in new:                     # exact combinations: no certificate needed
-                    if B.offer(g):
-                        kept = I.add(g)
-                        certified.update((id(g), id(kept)))
-                        added.append(kept)
-            short = [k2 for k2 in orders if not B.filled(k2)]
     if level >= 3:
         # rational multipliers: the kernel over C(z), by evaluation and interpolation, at
         # the first K where the filtered dimension says the missing generators are present.
@@ -717,9 +619,7 @@ def macaulay_step(I, B, high_seeds, *, level: int, kmax: int, K_max: int = 6, ma
         where = "; ".join(
             f"order {k}: {'not in S_K for K <= ' + str(max(fd)) if reach[k] is None else 'first in S_' + str(reach[k])}"
             for k in reach)
-        what = ("diagnostic only" if level == 1 else
-                f"polynomial multipliers to order {Km}, |c| <= {macaulay_zdeg}" if level == 2 else
-                f"polynomial multipliers to order {Km}, |c| <= {macaulay_zdeg}, then rational")
+        what = "diagnostic only" if level == 1 else f"rational multipliers, K <= {Km}"
         print(f"  Macaulay step ({what}): +{len(added)} generator(s) of orders "
               f"{sorted(g.order for g in added)}: {dims}   ({where})   [{log['seconds']:.1f}s]")
         if short:
@@ -730,7 +630,7 @@ def macaulay_step(I, B, high_seeds, *, level: int, kmax: int, K_max: int = 6, ma
 
 
 def exhibit_filtered_basis(I, macaulay="rational", *, K_max: int = 6, macaulay_K=None,
-                           macaulay_zdeg: int = 1, macaulay_max: int = 20000,
+                           macaulay_max: int = 20000,
                            macaulay_degree: int = 40, reduce: bool = True, verbose: bool = True):
     """Run the Macaulay step on an ideal solve() has already PROVEN whose C(z)-basis is short
     (I.setup["cz"]["filled"] is False), without repeating the search: rebuilds the CzBasis
@@ -758,7 +658,7 @@ def exhibit_filtered_basis(I, macaulay="rational", *, K_max: int = 6, macaulay_K
     certified = set()
     t0 = _time.perf_counter()
     B, bound, c3, log = macaulay_step(I, B, high_seeds, level=level, kmax=kmax, K_max=K_max,
-                                      macaulay_K=macaulay_K, macaulay_zdeg=macaulay_zdeg,
+                                      macaulay_K=macaulay_K,
                                       macaulay_max=macaulay_max, macaulay_degree=macaulay_degree,
                                       certified=certified, verbose=verbose)
     # GKZ seeds the proof needed (solve recorded them): the new generators may make them
@@ -793,10 +693,10 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
           grow=True, ladder_order="fixed", ladder_growth=0.25, lattice_growth=0.5,
           graver_order="degree", graver_source="scan", graver_radius=3, graver_whole="off",
           lattice_base="box", graver_whole_order3=False, last_resort="auto", certify="basis",
-          cz_seed=1, max_unknowns=12000, initial_forms=False,
+          cz_seed=1, max_unknowns=12000,
           diagnostics=False, reduce=True, rank_certificate=True, K_max=6, kappa=None, verbose=True,
-          saturate=None, max_order=None, period_class=None, negative=(0,), method=None,
-          chart="auto", macaulay="diagnostic", macaulay_K=None, macaulay_zdeg=1,
+          max_order=None, period_class=None, negative=(0,), method=None,
+          chart="auto", macaulay="diagnostic", macaulay_K=None,
           macaulay_max=20000, macaulay_degree=40, fill_box=None, mum_chart=None,
           novelty_first=None, chart_hop=None, known_ops=None, known_certify="entry",
           chart_fallback=None, census_max_points=None, census_max_nodes=None, checkpoint=None,
@@ -915,18 +815,17 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         proven with I.setup["cz"]["last_resort"] = "skipped" and the dimensions say what is
         missing;
       * only the basis is certified to annihilate w0 to all orders, and (rank_certificate=True;
-        solve(confirm=True/False) before the release, still accepted with a DeprecationWarning:
-        a string confirm= is the backend's, MMConfig(confirm=...))
+        confirm= is the backend's, MMConfig(confirm='product' or 'canonical'); the True/False
+        form, the name of rank_certificate before the release, raises TypeError since 1.0.0rc2)
         the rank certificate is evaluated on it as an independent second proof; on the
         filtration route it must give 2h+2, and when it gives more at the random point (a
         point where the symbol ranks drop, O(deg/p), or a bug) a RuntimeWarning is issued
         and I.setup["cz"]["confirm_mismatch"] records the bound, the proof standing on
         the counts of Corollary 'cz'.  r3.11.76: a bound below 2h+2 anywhere, or more
         C(z)-independent annihilators in an order than Theorem 'cz' allows, raises a
-        RuntimeError -- no proof is claimed.  With initial_forms=True or diagnostics=True the
-        generators the lazy mode left uncertified are certified before the C[z] steps,
-        which use every generator (a failure drops the operator;
-        cz["dropped_uncertified"] counts them).  The random point of the C(z)-counts is
+        RuntimeError -- no proof is claimed.  With diagnostics=True the generators the lazy
+        mode left uncertified are certified before the report, which uses every generator (a
+        failure drops the operator; cz["dropped_uncertified"] counts them).  The random point of the C(z)-counts is
         fixed by cz_seed (default 1), so a run is reproducible; the point at which the
         counts are taken decides nothing about the proof (a rank at a point never exceeds
         the generic rank: a bad point can only make the counts low and the ladder long,
@@ -944,19 +843,16 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         simply have a z-degree beyond the ladder.  macaulay="diagnostic" (the default, a few
         seconds) only reports, via filtered_dimensions, at which K they appear in S_K
         (I.setup["cz"]["macaulay"]["first_K"]) and records I.setup["cz"]["filled"] = False.
-        macaulay="polynomial" also runs low_order_members: exact, polynomial multipliers
-        z^c theta^d, |c| <= macaulay_zdeg, ord + |d| <= macaulay_K (default: the highest order
-        present + 2), within macaulay_max unknowns.  macaulay="rational" (or True) then runs
-        low_order_members_cz: the kernel of the Macaulay matrix over C(z), by evaluation at
+        macaulay="rational" (or True) also runs low_order_members_cz, with K at most
+        macaulay_K (default: the highest order present + 2) and within macaulay_max unknowns: the kernel of the Macaulay matrix over C(z), by evaluation at
         random points modulo primes and interpolation of the numerators and the common
         denominator (degrees up to macaulay_degree), at the first K where
         filtered_dimensions says they are present, interpolating only the complement of
-        the order-<= k basis elements already in hand.  What the polynomial step finds
-        joins the basis without a certificate (an exact combination of certified
-        operators); what the rational step finds is probabilistic in its reconstruction
-        and is certified first.  Neither step has recovered a missing generator on a
-        real case so far: on the h11 = 4 model of the development note the polynomial step
-        finds nothing and the rational step meets echelon-canonical representatives of
+        the order-<= k basis elements already in hand.  What it finds is probabilistic in its
+        reconstruction and is certified first.  It has not recovered a missing generator on a
+        real case so far (nor had the step with polynomial multipliers, macaulay="polynomial",
+        which left with the C[z] tools in 1.0.0rc2): on the h11 = 4 model of the development
+        note it meets echelon-canonical representatives of
         degrees 22-26 against the minimal 7, 8, 8 (it reports those degrees and stops) --
         the lattice rungs are what find them.  So the rational step is a diagnostic of the
         canonical degrees; the default only diagnoses, and a scan reruns the unfilled
@@ -980,11 +876,11 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     the dense chart (r3.11.5).  In the dense chart the ladder is boxes |a| <= 1..box_max and then
     the MUM chart's Graver monomials transported (shifted to be polynomial).
 
-    NOT computed unless asked: the completion of the initial forms over C[z]
-    (initial_forms=True, formerly saturate=True -- this is what makes the Hilbert
-    function (1,h,h,1,0), and it can need operators of order 4 or 5); Hilbert-function
-    and principal-discriminant diagnostics (diagnostics=True); the full report()
-    (either flag, or call I.report() yourself).
+    NOT computed unless asked: the principal-discriminant diagnostic and the full report()
+    (diagnostics=True, or call I.report() yourself).  Never computed here: the polynomial
+    ideal over C[z]<theta> -- the completion of its initial forms at z = 0 (Hilbert function
+    (1,h,h,1,0)), its saturation; the keywords initial_forms= and saturate= left with those
+    tools in 1.0.0rc2.
 
     grow: the Graver rung is reached in steps that double the monomial set, adding the
     new monomials in order of anticanonical degree -l_0.a, then total degree; the ladder
@@ -1023,7 +919,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
       the last rung for a rank-route proof (I.setup['cz']['last_resort'] says whether it ran).
     * PROVEN, but an order short of its target and the Macaulay step did not fill it ->
       the missing generators have large z-degree; the output names the K at which they
-      enter S_K, and fill_box= or a larger macaulay_zdeg / macaulay_K finds them.
+      enter S_K, and fill_box= or macaulay="rational" with a larger macaulay_K finds them.
 
     mum_chart=None (default) takes "min_degree" for a polytope or a CalabiYau with basis 0,
     and "census" otherwise (default_mum_chart; since 4 Nov 2026, after a benchmark of 420
@@ -1055,11 +951,11 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     the certificates, the counts and the fingerprint are the same as without it (all 1177
     proven h11 = 4 classes, 31 Oct); I.setup["cz"]["novelty_first"] says whether it ran and how
     many generators were dropped (len(I) counts the exact ones only).  It applies with the
-    multimodular backend and 2^61 - 1 as the first prime, and not with certify="all",
-    initial_forms or diagnostics, which use every generator exactly: by default it then stays
-    off quietly, with the reason recorded; novelty_first=True also says so when verbose.
+    multimodular backend and 2^61 - 1 as the first prime, and not with certify="all" or
+    diagnostics, which use every generator exactly: by default it then stays off quietly,
+    with the reason recorded; novelty_first=True also says so when verbose.
     novelty_first=False reconstructs every generator exactly -- for work that wants all of
-    them (exporting every generator, the polynomial ideal over C[z]), not just the basis.
+    them (exporting every generator), not just the basis.
 
     chart_hop (r3.10j, EXPERIMENTAL; default None, off): "graver" (or True) or "markov".  When
     the ladder is about to leave the toric rungs -- before the first lattice power or box with
@@ -1129,10 +1025,9 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     the split they live with those routes).
     """
     if isinstance(backend_options.get("confirm"), bool):        # solve(confirm=) before the release
-        warnings.warn("solve(confirm=True/False) is now solve(rank_certificate=...), the rank "
-                      "certificate as a second proof; confirm= now reaches the backend "
-                      "(MMConfig(confirm='product' or 'canonical'))", DeprecationWarning, stacklevel=2)
-        rank_certificate = backend_options.pop("confirm")
+        raise TypeError("confirm= is the backend's ('product' or 'canonical'); the rank "
+                        "certificate as a second proof is rank_certificate=True/False"
+                        " (confirm=True/False before the release)")
     _call = dict(locals())          # the arguments as given, for the second solve of a chart hop
     import time as _time
     from toricpf.ideal import CzBasis, setup_monomials
@@ -1150,8 +1045,6 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     if known_certify not in ("entry", "proof"):
         raise ValueError("known_certify must be 'entry' (certify each known operator as it is "
                          "added) or 'proof' (only those in the basis when a proof is claimed)")
-    if saturate is not None:                      # old name of the flag
-        initial_forms = bool(saturate)
     if cy is None and points is not None:
         from cytools import Polytope
         p = Polytope(points)
@@ -1246,8 +1139,8 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
             nf_off = "the backend is not 'multimodular'"
         elif certify != "basis":
             nf_off = "certify='all' certifies every operator"
-        elif initial_forms or diagnostics:
-            nf_off = "initial_forms / diagnostics use every generator exactly"
+        elif diagnostics:
+            nf_off = "diagnostics uses every generator exactly"
         else:
             from toricpf import multimodular as _mm
             nf_off = _mm.novelty_first_possible(I.mm)
@@ -1262,8 +1155,8 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         kappa = cytools_kappa(cy, setup["charges"])
     if kappa is not None:
         I.setup["kappa"] = kappa
-    # certified inside seed_gkz; the polynomial membership test is skipped (C[z] only)
-    seeds = I.seed_gkz(relations=mori_rays, check_contained=initial_forms)
+    # certified inside seed_gkz
+    seeds = I.seed_gkz(relations=mori_rays)
     certified = {id(g) for g in seeds}
     uncertified = set()                 # generators kept for the gauge without a certificate
     known_pending = set()               # known_certify="proof": known operators not certified yet
@@ -1333,9 +1226,6 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
                   f"{sorted(g.z_degree for g in known)}) "
                   + ("offered to the basis (certified if a proof needs them)"
                      if known_certify == "proof" else "certified and offered to the basis"))
-    if diagnostics and dense is None:
-        print(f"Hilbert function of the GKZ ideal {I.hilbert_function()}")
-
     def transported(mons):
         """Exponent sets of the MUM chart in the running chart, shifted to be polynomial
         (z_mum^a = z_run^{N^T a}, N = chart_change_matrix(Q_mum, Q_run))."""
@@ -1836,7 +1726,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
             and not all(B.filled(k) for k in orders)):
         B, bound2, c3_m, macaulay_log = macaulay_step(
             I, B, high_seeds, level=macaulay_level(macaulay), kmax=kmax, K_max=K_max,
-            macaulay_K=macaulay_K, macaulay_zdeg=macaulay_zdeg, macaulay_max=macaulay_max,
+            macaulay_K=macaulay_K, macaulay_max=macaulay_max,
             macaulay_degree=macaulay_degree, certified=certified, verbose=verbose)
         if bound2 is not None:
             bound = bound2
@@ -1978,12 +1868,12 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
                                  "outcome": "off" if graver_whole == "off" else "not reached"},
                                 lattice_base=setup.get("lattice_base_used"))),
           "seconds": _time.perf_counter() - t_start}
-    if (initial_forms or diagnostics) and uncertified:
-        # The C[z] steps (saturate, complete_initial_forms, report) work on every
+    if diagnostics and uncertified:
+        # The report (its certificates and rank bound) works on every
         # generator, so the operators the lazy mode left uncertified are certified now; a
         # failure (a p^-1 event per row with identity rows) drops the operator, and the
-        # Hilbert function then rests on proven annihilators only.  The C(z) answer above
-        # never used them.
+        # report then rests on proven annihilators only.  The C(z) answer above never used
+        # them.
         dropped = 0
         for i in range(len(I._gens) - 1, -1, -1):
             g = I._gens[i]
@@ -1996,7 +1886,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         cz["dropped_uncertified"] = dropped
         if verbose:
             print(f"  {len(uncertified) - dropped} generators the search left uncertified are "
-                  f"certified for the C[z] steps" + (f"; {dropped} FAILED and were dropped" if dropped else ""))
+                  f"certified for the report" + (f"; {dropped} FAILED and were dropped" if dropped else ""))
     nf_dropped = 0
     if nf_asked:
         # the generators kept modulo p1 p2 only leave the ideal: every one it keeps is exact
@@ -2071,17 +1961,8 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
               f"{_time.perf_counter() - t_start:.1f}s, of which setup {setup_seconds:.1f}s "
               f"and the ladder {ladder_seconds:.1f}s)")
 
-    if initial_forms:
-        # Over C[z] only: complete the initial forms at z = 0 (can need order 4 or 5).
-        if dense is not None:
-            result.saturate(verbose=verbose)
-        res = result.complete_initial_forms(max_order=(max_order or kmax) + 2, verbose=verbose)
-        result.setup["completion"] = res
-        if verbose and res["log"]:
-            print(f"  initial forms: Hilbert {res['hilbert']}"
-                  f"{' = (1,h,h,1,0)' if res['complete'] else ' -- not closed'}")
-    if verbose and (initial_forms or diagnostics):
-        result.report(kappa=result.setup.get("kappa"))
+    if verbose and diagnostics:
+        result.report()
     # incremental elimination (r3.10): the echelon forms kept between rungs go with the ladder
     for J in (I, result):
         J.__dict__.pop("_mm_incremental", None)
@@ -2090,8 +1971,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
 
 
 if __name__ == "__main__":
-    # a fast self-test: the three cases that need no CYTools and no large search
-    from toricpf.examples import EXAMPLES, operators
+    # a fast self-test: two cases that need no CYTools and no large search
 
     print("=" * 78, "\n(1) P(1,1,2,2,2)[8]: solve() from charge data\n")
     solve(charges=[[-4, 0, 0, 1, 1, 1, 1], [0, 1, 1, 0, 0, 0, -2]],
@@ -2101,10 +1981,5 @@ if __name__ == "__main__":
     Q = [tuple([-2] + [1 if j // 2 == a else 0 for j in range(8)]) for a in range(4)]
     solve(charges=Q, mori_rays=Q, box_max=1)
 
-    print("=" * 78, "\n(3) X_30: eleven operators of an earlier run, LLL chart -> MUM chart\n")
-    ex = EXAMPLES["X30"]
-    run_from_operators(ex["charges"], operators("X30"), ex["mum_charges"], kappa=ex["kappa"])
-
-    # with CYTools, the one-liners are:
+    # with CYTools, the one-liner is:
     #   solve(points=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,1,2],[-2,-2,-3,-2]])   # five-ray
-    #   from_cytools(cy, chart="dense", dense_zdeg=4)                            # thin support

@@ -142,7 +142,7 @@ def redundant_search(primes, nf, *, screen=False):
     assert B.filled(2)
     I = PFIdeal.from_charges(S["charges"], mori_rays=S["mori_rays"], method="multimodular",
                              rows="identity", primes=primes, novelty_first=nf)
-    I.seed_gkz(relations=S["mori_rays"], check_contained=False)
+    I.seed_gkz(relations=S["mori_rays"])
     z = I.mori_monomials(S["mori_rays"])
     I._screen_false = screen
     new = I.search_certified(2, z, basis=B)
@@ -211,7 +211,7 @@ def test_bare_search_stays_exact(primes10):
     S = spec("P1FOUR")
     I = PFIdeal.from_charges(S["charges"], mori_rays=S["mori_rays"], method="multimodular",
                              rows="identity", primes=primes10, novelty_first=True)
-    I.seed_gkz(relations=S["mori_rays"], check_contained=False)
+    I.seed_gkz(relations=S["mori_rays"])
     z = I.mori_monomials(S["mori_rays"])
     I.search(2, z)
     assert not I.__dict__.get("_nf_ops")

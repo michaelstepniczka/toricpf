@@ -47,7 +47,7 @@ def case(name, chart):
 def run(Q, rays, **kw):
     I = PFIdeal.from_charges(Q, mori_rays=rays, **kw)
     z = I.mori_monomials(rays)
-    I.seed_gkz(relations=rays, check_contained=False)
+    I.seed_gkz(relations=rays)
     for k in (2, 3):
         I.search_certified(k, z)
     return I, [frozenset((m, int(v)) for m, v in g.terms.items()) for g in I.gens]
@@ -124,7 +124,7 @@ def test_two_rungs_gauge_table(name, chart, extra):
         G = sorted(set(pf.graver_monomials(Q)) - set(z1),
                    key=lambda a: (sum(x * y for x, y in zip(l0, a)), sum(a), a))
         z2 = z1 | frozenset(G[:extra])
-        I.seed_gkz(relations=rays, check_contained=False)
+        I.seed_gkz(relations=rays)
         for z in (z1, z2):
             for k in (2, 3):
                 I.search_certified(k, z)
@@ -904,7 +904,7 @@ def run_rungs(Q, rays, zsets, orders=(2, 3), **kw):
     elimination is the default since r3.10f)."""
     kw.setdefault("incremental", False)
     I = PFIdeal.from_charges(Q, mori_rays=rays, method="multimodular", rows="identity", **kw)
-    I.seed_gkz(relations=rays, check_contained=False)
+    I.seed_gkz(relations=rays)
     for k in orders:
         for z in zsets:
             I.search_certified(k, z)
@@ -947,7 +947,7 @@ def test_incremental_with_pools_and_product_confirmation(monkeypatch):
         I = PFIdeal.from_charges(Q, mori_rays=rays, method="multimodular", rows="identity",
                                  incremental=True, incremental_step=1.0, **kw)
         I.mm.chunk = 1
-        I.seed_gkz(relations=rays, check_contained=False)
+        I.seed_gkz(relations=rays)
         for k in (2, 3):
             for z in zs:
                 I.search_certified(k, z)
@@ -968,7 +968,7 @@ def test_incremental_starts_afresh_when_it_must():
     # column is back
     I = PFIdeal.from_charges(Q, mori_rays=rays, method="multimodular", rows="identity",
                              incremental=True, incremental_step=1.0)
-    I.seed_gkz(relations=rays, check_contained=False)
+    I.seed_gkz(relations=rays)
     n0 = len(I.gens)
     new = I.search_certified(3, zs[0])
     I.search_certified(3, zs[1])
@@ -1064,7 +1064,7 @@ def test_incremental_skips_a_null_space_the_next_rung_cannot_use():
     zs = _box_rungs(Q, rays, (1, 2, 3))
     I = PFIdeal.from_charges(Q, mori_rays=rays, method="multimodular", rows="identity",
                              incremental=True)
-    I.seed_gkz(relations=rays, check_contained=False)
+    I.seed_gkz(relations=rays)
     sizes = [(len(zs[0]), 2 * len(zs[0])), (len(zs[1]), len(zs[2])), (len(zs[2]), None)]
     for z, sz in zip(zs, sizes):
         I._mm_rung_sizes = sz

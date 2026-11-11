@@ -131,7 +131,7 @@ def test_change_basis_to_a_non_mum_chart(octic):
     B = A.change_basis(octic, T)
     assert B.N == [[1, -1], [0, 1]] and B.theta_map == [[1, 0], [1, 1]]
     back = [g.change_chart(_inverse(B.N)).strip_content() for g in B.operators]
-    assert all(octic.contains(g) for g in back)              # the round trip stays in the ideal
+    assert all(octic.certify(g).ok for g in back)            # the round trip still annihilates
     with pytest.raises(ValueError):                          # no period lives in this chart's orthant
         B.ideal()
     K = B.transform_yukawa(A.yukawa_couplings(octic))
@@ -173,7 +173,7 @@ def test_change_basis_to_cytools(octic):
     assert B.N == [[0, 1], [1, -2]]
     assert B.kappa_agrees() is True
     for g in B.operators:                                    # still annihilate in that chart's terms:
-        assert octic.contains(g.change_chart(_inverse(B.N)).strip_content())
+        assert octic.certify(g.change_chart(_inverse(B.N)).strip_content()).ok
     perm = [0, 2, 1, 3, 4, 5, 6]                             # the same points listed in another order
     cy2 = _FakeCY([[r[c] for c in perm] for r in cy.Q], [2, 6], cy.kappa)
     assert A.change_basis(octic, cy2, columns=perm).N == B.N
@@ -291,7 +291,7 @@ def test_four_and_five_parameters():
     assert set(n.values()) == {24} and len(n) == 15
     B = A.change_basis(I, "input")
     Ninv = [[int(x) for x in r] for r in inv_q(B.N)]
-    assert all(I.contains(g.change_chart(Ninv).strip_content()) for g in B.operators)
+    assert all(I.certify(g.change_chart(Ninv).strip_content()).ok for g in B.operators)
 
 
 # ------------------------------------------------------------------ curve classes, cygv

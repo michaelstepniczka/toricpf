@@ -323,8 +323,9 @@ SIMPLICIAL = {
 
 def simplicial_test(name, max_order=4, verbose=False):
     """Search with 'z-degree <= 1 in the Mori coordinates' and, if that does not close,
-    with the Graver monomials; report the Hilbert function, the Corollary-'cz' counts and
-    the rank bound at each stage."""
+    with the Graver monomials; report the Corollary-'cz' counts and the rank bound at each
+    stage.  'Closes' is the ideal over C(z): the rank bound 2h+2 (before 1.0.0rc2 it also
+    asked the Hilbert function of the initial forms to be (1,h,h,1,0), a C[z] question)."""
     Q, pts = product(*SIMPLICIAL[name])
     h = len(Q)
     print(f"\n=== {name}: h11 = {h}, points {pts}")
@@ -332,14 +333,13 @@ def simplicial_test(name, max_order=4, verbose=False):
     print("    rays form a Markov basis:", lattice_basis_is_markov(Q))
 
     def verdict(I, label, t0):
-        H = I.hilbert_function()
         cnt = I.cz_generator_counts()
         bound = I.holonomic_rank_bound()[0]
-        print(f"    {label}: {len(I)} generators {sorted(g.order for g in I)}, Hilbert {H}, "
+        print(f"    {label}: {len(I)} generators {sorted(g.order for g in I)}, "
               f"order-2 {cnt['order2'][0]}/{cnt['order2'][1]}, "
               f"order-3 {cnt['order3'][0]}/{cnt['order3'][1]}, "
               f"rank {bound}/{2 * h + 2}  [{time.perf_counter() - t0:.0f}s]")
-        return H == [1, h, h, 1, 0] and bound == 2 * h + 2
+        return bound == 2 * h + 2
 
     t0 = time.perf_counter()
     I = PFIdeal(GLSMPeriod(Q))

@@ -479,8 +479,7 @@ def _solve(task: dict, opts: dict, mods) -> dict:
         if verbose:
             print(f"{task['glsm_id']}  started {rec['started']}", flush=True)
         try:
-            kw = dict(verbose=verbose, box_max=opts["box_max"], K_max=opts["k_max"],
-                      initial_forms=opts["initial_forms"])
+            kw = dict(verbose=verbose, box_max=opts["box_max"], K_max=opts["k_max"])
             for key, name in (("macaulay", "macaulay"), ("fill_box", "fill_box"),
                               ("chart", "chart"), ("goal", "goal"), ("lattice", "lattice_powers"),
                               ("lattice_max", "lattice_max"), ("lattice_step", "lattice_step"),
@@ -675,7 +674,7 @@ def run(n: int, *, cores=1, timeout=3600.0, data_dir=DATA, out_dir=OUTPUTS, retr
     from glsm_classes import load_classes
     import json
     opts = dict(method="multimodular", rows="identity", geometry="fm", box_max=0, k_max=6,
-                initial_forms=False, macaulay="diagnostic", fill_box=None, chart="auto",
+                macaulay="diagnostic", fill_box=None, chart="auto",
                 goal="basis", lattice=None, lattice_max=None, lattice_step=None,
                 max_unknowns=None, ladder=None, ladder_growth=None,
                 last_resort=None, certify=None, graver_order=None, lattice_growth=None,
@@ -947,9 +946,7 @@ def main():
                          "12000 unknowns, ~1 GB per worker); a class whose ladder hits it is recorded "
                          "'not proven' with `capped` set -- rerun those with a larger cap and fewer cores")
     ap.add_argument("--k-max", type=int, default=6, help="solve(K_max=...)")
-    ap.add_argument("--initial-forms", action="store_true",
-                    help="also complete the initial forms (C[z]; slower)")
-    ap.add_argument("--macaulay", choices=("off", "diagnostic", "polynomial", "rational"),
+    ap.add_argument("--macaulay", choices=("off", "diagnostic", "rational"),
                     default="diagnostic",
                     help="solve(macaulay=...): what to do about low-order generators the rank "
                          "route proved but did not exhibit ('short' classes)")
@@ -1080,7 +1077,7 @@ def main():
             ap.error("--shard i/N needs 0 <= i < N")
         shard = (i, N)
     opts = dict(method=a.method, rows=a.rows, geometry=a.geometry, box_max=a.box_max,
-                k_max=a.k_max, initial_forms=a.initial_forms,
+                k_max=a.k_max,
                 macaulay=(False if a.macaulay == "off" else a.macaulay), fill_box=a.fill_box, goal=a.goal,
                 lattice=(() if (a.lattice or "").lower() == "none" else
                          tuple((b.strip(), int(k)) for b, k in (x.split(":") for x in a.lattice.split(","))) if a.lattice else None),

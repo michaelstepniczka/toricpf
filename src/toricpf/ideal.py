@@ -8,13 +8,13 @@ Version 3 (October 2026).  New in this version, relative to the one in the note:
     stellar-subdivision descent (unimodular_subcone) that always terminates.
   * PFOperator.change_chart / PFIdeal.change_chart: the monomial change of coordinates
     between two charge matrices, with strip_content for the monomial content it creates.
-  * PFIdeal.saturate: the z-adic completion (W G : z_b^infty) that produces the initial
-    forms a MUM chart needs after a change of chart.
   * PFIdeal.holonomic_rank_bound / rank_certificate: a proof (not a probabilistic
     check) that the ideal generated has holonomic rank <= 2 h11 + 2, hence equals the
     Picard-Fuchs ideal over C(z) when every generator annihilates the period.
-  * PFIdeal.cz_minimal (reduction over C(z)), compare_cz,
-    check_indicial (against the intersection ring of X), report().
+  * PFIdeal.cz_minimal (reduction over C(z)), compare_cz, report().
+The polynomial ideal over C[z]<theta> -- its initial forms at z = 0, the z-adic saturation,
+membership with polynomial multipliers, the Hilbert function of the initial forms -- is not
+part of this package since 1.0.0rc2: everything here is about the ideal over C(z).
   * support-cone enumeration (lattice points of the support cone layer by layer, by
     Fourier-Motzkin bounds) so that thin supports -- the rule in MUM charts of
     non-unimodular models -- cost rows only where the period is nonzero.
@@ -98,8 +98,8 @@ Everything over C(z) -- the dimensions of the order-filtered pieces, the holonom
 rank, the C(z)-minimal generating set -- is chart-independent (monomial changes of
 coordinates act linearly on the theta's); only the polynomial ideal and its initial
 forms depend on the chart.  The workflow for a thin-support MUM chart is therefore:
-compute in a chart satisfying (a) with a dense support, certify the rank, change_chart
-to the MUM chart, saturate, and read the Hilbert function there.
+compute in a chart satisfying (a) with a dense support, certify the rank, and change_chart
+to the MUM chart: over C(z) that is the answer there.
 
 Period interface
 ----------------
@@ -1893,8 +1893,7 @@ class PFIdeal:
         I.certify_all()                       # [] once every generator is PROVEN to kill w0
         I.rank_certificate()                  # holonomic rank <= 2h+2: the ideal IS I_PF over C(z)
         I.cz_minimal()                        # C(h,2) operators of order 2 + c_3 of order 3
-        I.hilbert_function()                  # (1, h, h, 1, 0) at a MUM point
-        J = I.change_chart(Q_mum); J.saturate(); J.hilbert_function()
+        J = I.change_chart(Q_mum)             # the same ideal over C(z) in the MUM chart
     """
 
     def __init__(self, period=None, *, coeff: Callable | None = None, h11: int | None = None,
@@ -2037,20 +2036,14 @@ class PFIdeal:
             out |= layer
         return frozenset(out)
 
-    def seed_gkz(self, relations=None, certify: bool = True,
-                 check_contained: bool = True) -> list:
+    def seed_gkz(self, relations=None, certify: bool = True) -> list:
         """Add the GKZ box operators (of the charge rows, or of `relations`) as
         generators before searching: everything they generate is then gauged away and
         the searches only look for HKTY's "supplement".  With certify=True each box
-        operator is first proven to annihilate the period.
-
-        check_contained=True skips a box operator that already lies in the polynomial
-        span of the products of the seeds before it (a membership test in
-        V(order, z-degree), which for high-order boxes is by far the most expensive part
-        of seeding: 175 of 200 s on the five-ray example).  It only keeps the polynomial
-        generating set free of redundancy; over C(z) it is not needed -- a CzBasis
-        decides redundancy for the basis, and a redundant seed only adds rows to the
-        gauge table -- so solve() passes False."""
+        operator is first proven to annihilate the period.  Every box operator is added:
+        over C(z) a CzBasis decides redundancy for the basis, and a redundant seed only
+        adds rows to the gauge table (the membership test in the polynomial span of the
+        seeds before it, check_contained=, left with the C[z] tools in 1.0.0rc2)."""
         Q = self.charges
         if Q is None:
             raise ValueError("no charge matrix available")
@@ -2059,8 +2052,7 @@ class PFIdeal:
         for op in ops:
             if certify and not self.certify(op).ok:
                 raise ValueError(f"box operator does not annihilate the period: {op}")
-            if not check_contained or not self.contains(op):
-                added.append(self.add(op))
+            added.append(self.add(op))
         self._tables.clear()
         return added
 
@@ -2283,27 +2275,6 @@ class PFIdeal:
                 T = self._theta_multiple(gi, d[:i] + (d[i] - 1,) + d[i + 1:]).theta_mul(i)
             self._thetamul[key] = T
         return T
-
-    def _products(self, V: Ansatz, exclude=(), gens=None) -> list:
-        """All z^c theta^d g (as dicts) lying entirely inside V."""
-        rows = []
-        thetas, zs = V.theta_exponents(), V.z_exponents()
-        gens = self._gens if gens is None else list(gens)
-        for gi, g in enumerate(gens):
-            if gi in exclude:
-                continue
-            for d in thetas:
-                if isinstance(V.order, int):
-                    if g.order + sum(d) > V.order:
-                        continue
-                elif not _within(_add(g.multi_order, d), V.order):
-                    continue
-                T = self._theta_multiple(gi, d) if gens is self._gens else (g.theta_power_mul(d) if any(d) else g)
-                for c in zs:
-                    if not self._product_fits(g, c, d, V):
-                        continue
-                    rows.append({(_add(a, c), b): v for (a, b), v in T._t.items()})
-        return rows
 
     def _product_fits(self, g, c, d, V: Ansatz) -> bool:
         """Does z^c theta^d g lie entirely inside V?  (theta^d g has theta-exponents
@@ -2770,49 +2741,6 @@ class PFIdeal:
         K, _, _ = self._kernel(cols, margin, max_row_degree)
         return self._operators_from_kernel(K, cols)
 
-    # ---------------------------------------------------------------- membership
-    def contains(self, op: PFOperator, *, extra_order: int = 0, extra_zdeg: int = 0,
-                 exclude=(), gens=None) -> bool:
-        """True if op lies in span{z^c theta^d g} inside V(order(op) + extra_order,
-        zdeg(op) + extra_zdeg).  True is a proof of membership; False only means 'not
-        within this box'."""
-        if op.is_zero():
-            return True
-        V = Ansatz(self.h, op.order + extra_order, op.z_degree + extra_zdeg)
-        r0, r1 = _rank_rows(self._products(V, exclude=exclude, gens=gens), dict(op._t))
-        return r1 == r0
-
-    def _multiplier_rows(self, gens, zset, dmax) -> list:
-        """Rows z^c theta^d g for c in zset, |d| <= dmax, g in gens (no box restriction)."""
-        rows = []
-        thetas = exponents_upto(self.h, dmax)
-        for g in gens:
-            for d in thetas:
-                T = g if not any(d) else g.theta_power_mul(d)
-                for c in zset:
-                    rows.append({(_add(a, c), b): v for (a, b), v in T._t.items()})
-        return rows
-
-    def in_span(self, op: PFOperator, gens, *, zset=None, extra_order: int = 1) -> bool:
-        """Is op a combination sum f_g(z, theta) g with multipliers z^c theta^d, c in
-        `zset` (default: 0 and the z-monomials of op and of the gens, summed pairwise),
-        |d| <= extra_order?  True is a proof; False is only 'not with these multipliers'."""
-        if op.is_zero():
-            return True
-        gens = list(gens)
-        if zset is None:
-            base = {(0,) * self.h} | {a for g in gens for a, _ in g.support} | {a for a, _ in op.support}
-            zset = {_add(x, y) for x in base for y in base} | base
-        rows = self._multiplier_rows(gens, sorted(zset), extra_order)
-        r0, r1 = _rank_rows(rows, dict(op._t))
-        return r1 == r0
-
-    def redundant(self, *, extra_order: int = 0, extra_zdeg: int = 1) -> list:
-        """Indices of generators implied by the others within the enlarged box."""
-        return [i for i, g in enumerate(self._gens)
-                if self.contains(g, extra_order=extra_order, extra_zdeg=extra_zdeg,
-                                 exclude={i})]
-
     # ---------------------------------------------------------------- charts
     def change_chart(self, charges_new, *, period=None, period_class=None,
                      strip: bool = True) -> "PFIdeal":
@@ -2821,8 +2749,8 @@ class PFIdeal:
         dense chart).  The new period object is built from `charges_new` unless given.
         The generators are transformed (PFOperator.change_chart), stripped of monomial
         content and normalized; the gauge tables start empty.  Over C(z) nothing
-        changes; follow with saturate() to complete the polynomial generating set in
-        the new chart."""
+        changes (the polynomial generating set in the new chart may need a saturation,
+        which this package does not compute)."""
         Q_old = self.charges
         if Q_old is None:
             raise ValueError("no charge matrix on the current period object")
@@ -2845,247 +2773,6 @@ class PFIdeal:
                 op = op.strip_content()
             J._gens.append(op.normalized())
         return J
-
-    def saturate(self, *, mode: str = "initial", extra_order: int = 1, zdeg: int = 0,
-                 coordinates=None, max_rounds: int = 6, check_extra_order: int = 1,
-                 check_extra_zdeg: int = 1, max_deg: int = 4, verbose: bool = False) -> list:
-        """Enlarge the generating set towards the Weyl closure (W G : z_1 ... z_h)^infty.
-
-        For each coordinate z_b, the integer combinations of the multiples z^c theta^d g
-        (|d| <= extra_order, |c| <= zdeg) that are divisible by z_b are found by an exact
-        null-space computation; the quotients (with all monomial content removed) are
-        annihilators.  mode='initial' (default) adds a quotient only when one of the
-        homogeneous components of its z^0 part is not yet in the ideal of initial forms
-        of the current generators: the minimal completion the indicial ideal needs, and
-        cheap.  mode='full' adds every quotient not already in the span of the multiples
-        z^c theta^d g of the current generators with |c| <= check_extra_zdeg,
-        |d| <= check_extra_order (in_span): a step towards the saturated polynomial
-        ideal (Lemma 'Weyl closure' of the note), which can add many large operators.
-        Smallest z-degree first in both modes.
-        Rounds repeat until nothing new appears.  Returns the added operators.
-
-        This is what produces, in a MUM chart reached by change_chart, the initial forms
-        that the original chart could not see (they live behind a monomial factor
-        there): e.g. for X_30 in P(1,2,2,10,15) the combination g_7 - 6 g_6 of two
-        order-3 generators found in the LLL chart is divisible by z_2 in the MUM chart,
-        and the quotient carries the missing cubic of the indicial ideal, taking the
-        Hilbert function from (1,4,4,2,1) to (1,4,4,1,0).
-        """
-        added_all = []
-        coords = list(range(self.h)) if coordinates is None else list(coordinates)
-        key = self.term_order.key
-        thetas = exponents_upto(self.h, extra_order)
-        zs = exponents_upto(self.h, zdeg)
-        zset = exponents_upto(self.h, check_extra_zdeg)
-        for _round in range(max_rounds):
-            if not self._gens:
-                break
-            prods = []
-            for g in self._gens:
-                for d in thetas:
-                    T = g.theta_power_mul(d) if any(d) else g
-                    for c in zs:
-                        prods.append({(_add(a, c), bb): v for (a, bb), v in T._t.items()})
-            cands = []
-            for b in coords:
-                monos0 = sorted({m for P in prods for m in P if m[0][b] == 0}, key=key)
-                if not monos0:
-                    continue
-                idx = {m: i for i, m in enumerate(monos0)}
-                rows = [[_ZERO] * len(prods) for _ in monos0]
-                for k, P in enumerate(prods):
-                    for m, v in P.items():
-                        if m[0][b] == 0:
-                            rows[idx[m]][k] = v
-                K = _kernel_of_rows(rows, len(prods))
-                for j in range(K.ncols()):
-                    op = {}
-                    for k, P in enumerate(prods):
-                        x = K[k, j]
-                        if x == 0:
-                            continue
-                        for m, v in P.items():
-                            op[m] = op.get(m, _ZERO) + x * v
-                    op = {m: v for m, v in op.items() if v != 0}
-                    if op:
-                        cands.append((b, PFOperator(op, h=self.h, term_order=self.term_order)
-                                      .strip_content().normalized()))
-            seen, reduced = set(), []
-            for b, op in cands:
-                if op not in seen:
-                    seen.add(op)
-                    reduced.append((b, op))
-            added, I0_cache = [], None
-            for b, op in sorted(reduced, key=lambda t: (t[1].z_degree, len(t[1]))):
-                if op in self._gens:
-                    continue
-                if mode == "initial":
-                    z0 = op.indicial()
-                    if not z0:
-                        continue
-                    if I0_cache is None:          # recomputed only after an acceptance
-                        I0_cache = self.indicial_ideal(max_deg)
-                    I0 = I0_cache
-                    novel = False
-                    by_deg = {}
-                    for bb, c in z0.items():
-                        by_deg.setdefault(sum(bb), {})[bb] = c
-                    for dd, P in by_deg.items():
-                        if dd > max_deg:
-                            continue
-                        r0, r1 = _rank_rows(I0[dd], {bb: _fz(c) for bb, c in P.items()})
-                        if r1 != r0:
-                            novel = True
-                            break
-                    if not novel:
-                        continue
-                elif self.in_span(op, self._gens, zset=zset, extra_order=check_extra_order):
-                    continue
-                self._gens.append(op)
-                added.append(op)
-                I0_cache = None                   # the initial ideal just grew
-                if verbose:
-                    print(f"saturate: z{b} | combination -> new order-{op.order} operator, "
-                          f"zdeg {op.z_degree}, z^0 part {'present' if op.indicial() else 'absent'}")
-            if not added:
-                break
-            added_all.extend(added)
-        if added_all:
-            self._tables.clear()
-            self._thetamul.clear()
-        return added_all
-
-    def complete_initial_forms(self, *, zdeg=None, max_order: int = 5,
-                               boxes=((0, 1), (1, 1), (1, 2), (2, 2)), rounds: int = 3,
-                               check_rank: bool = True, verbose: bool = False) -> dict:
-        """Bring the ideal of initial forms at z = 0 up to (1, h, h, 1, 0), once the
-        C(z)-ideal is already complete.
-
-        This is the second half of the job and a different problem from the first.  Over
-        C(z) no generator of order >= 4 is ever needed (Corollary 'cz'), so the search for
-        the ideal itself stops at order 3; but the POLYNOMIAL ideal generated by what that
-        search returns need not be saturated, and the initial forms it is missing can sit
-        on operators of order 4 or 5.  Two ways to reach them, alternated here until the
-        Hilbert function closes:
-
-          A. the z-adic completion with an escalating multiplier box (`boxes`).  Emptiness
-             is not monotone in the box: on the five-ray example (0, 1) and (1, 1) are both
-             empty while (1, 2) produces the operator that closes it, so an empty box is
-             no reason to stop.
-          B. a search at the next order in the same z-monomial set, which finds such an
-             operator directly and with its own annihilation certificate.
-
-        On the five-ray example in the Mori-and-Markov ansatz this takes the Hilbert
-        function from (1,4,4,2,0) to (1,4,4,1,0); the operator it needs has order 4, and
-        theta_1 times it is one of the order-5 GKZ box operators -- HKTY's factorization,
-        reached automatically.
-
-        With check_rank (default) the rank bound is verified first: if it is not 2h+2 the
-        deficiency is a missing operator rather than a missing representative, and no
-        amount of completion will fix it (see the remark on saturation and C(z)), so a
-        warning is issued -- the work is still done, being cheap and harmless.
-
-        Returns {'hilbert', 'complete', 'rank_bound', 'log'}, log a list of
-        ('saturate', (zdeg, extra_order), n_added, hilbert) and
-        ('search', order, n_new, hilbert) entries."""
-        h = self.h
-        want = [1, h, h, 1, 0]
-        log = []
-        bound = self.holonomic_rank_bound()[0] if check_rank else None
-        if check_rank and (bound is None or bound > 2 * h + 2):
-            warnings.warn(f"the rank bound is {bound}, not {2 * h + 2}: the C(z)-ideal is not "
-                          f"proven complete, so operators are probably missing and completing "
-                          f"the initial forms cannot fix that -- widen the ansatz instead")
-        zs = self.deg if zdeg is None else zdeg
-        searched = {s.order for s in self.steps if zs is not None and s.zdeg == zs}
-        next_order = (max(searched) + 1) if searched else 4
-        for _ in range(rounds):
-            if self.hilbert_function() == want:
-                break
-            progressed = False
-            for zd, eo in boxes:                                    # A
-                if self.hilbert_function() == want:
-                    break
-                added = self.saturate(zdeg=zd, extra_order=eo, verbose=verbose)
-                log.append(("saturate", (zd, eo), len(added), self.hilbert_function()))
-                if verbose:
-                    print(f"  completion: saturate(zdeg={zd}, extra_order={eo}) +{len(added)}"
-                          f" -> Hilbert {self.hilbert_function()}")
-                if added:
-                    progressed = True
-            if self.hilbert_function() == want:
-                break
-            if zs is not None and next_order <= max_order:          # B
-                new = self.search(next_order, zs)
-                log.append(("search", next_order, len(new), self.hilbert_function()))
-                if verbose:
-                    print(f"  completion: search(order {next_order}) +{len(new)}"
-                          f" -> Hilbert {self.hilbert_function()}")
-                next_order += 1
-                if new:
-                    progressed = True
-            elif not progressed:
-                break
-        H = self.hilbert_function()
-        return {"hilbert": H, "complete": H == want, "rank_bound": bound, "log": log}
-
-    # ---------------------------------------------------------------- indicial ideal
-    def indicial_ideal(self, max_deg: int = 4) -> dict:
-        """{d: reduced basis of I0_d} for the ideal of C[theta] generated by the
-        homogeneous components of the z^0 parts of the generators."""
-        h, tkey = self.h, self.term_order.theta_key
-        comps = []
-        for g in self._gens:
-            by_deg = {}
-            for b, c in g.indicial().items():
-                by_deg.setdefault(sum(b), {})[b] = c
-            comps.extend(by_deg.items())
-        out = {}
-        for d in range(max_deg + 1):
-            rows = [{_add(b, m): c for b, c in P.items()}
-                    for e, P in comps if e <= d for m in exponents_of_degree(h, d - e)]
-            out[d] = [row for _, row in _rref_rows(rows, tkey)]
-        return out
-
-    def hilbert_function(self, max_deg: int = 4) -> list:
-        """dim (C[theta]/I0)_d for d = 0..max_deg; (1, h, h, 1, 0) at a MUM point.
-        For a generating set G of annihilators the z^0-part ideal is contained in the
-        true initial ideal, so this is >= the true Hilbert function componentwise:
-        anything bigger than (1,h,h,1,0) means 'initial forms missing' (widen the
-        ansatz / saturate) or 'z = 0 is not a MUM point' (wrong chart)."""
-        I0 = self.indicial_ideal(max_deg)
-        return [comb(d + self.h - 1, self.h - 1) - len(I0[d]) for d in range(max_deg + 1)]
-
-    def check_indicial(self, kappa, max_deg: int = 4) -> dict:
-        """Compare the z^0 parts with the indicial ideal predicted by the intersection
-        ring of X: I0 = ker(C[theta] -> H^{2*}(X)), theta_a -> J_a, for the triple
-        intersection numbers kappa[(a,b,c)] = J_a.J_b.J_c of the basis dual to the chart
-        rows (kappa_in_chart converts CYTools' numbers).  Returns a dict with the
-        predicted and found Hilbert functions, whether every generator's z^0 part lies
-        in I0 (it must, in a MUM chart) and the number of quadrics / cubics of I0
-        missing from the span of the generators' initial forms."""
-        h = self.h
-        pred = indicial_from_kappa(kappa, h, max_deg)
-        found = self.indicial_ideal(max_deg)
-        in_I0 = []
-        for g in self._gens:
-            ok = True
-            by_deg = {}
-            for b, c in g.indicial().items():
-                by_deg.setdefault(sum(b), {})[b] = c
-            for d, P in by_deg.items():
-                if d > max_deg:
-                    continue
-                r0, r1 = _rank_rows(pred[d], {b: _fz(c) for b, c in P.items()})
-                if r1 != r0:
-                    ok = False
-            in_I0.append(ok)
-        missing = {d: len(pred[d]) - len(found[d]) for d in range(max_deg + 1)}
-        HF_pred = [comb(d + h - 1, h - 1) - len(pred[d]) for d in range(max_deg + 1)]
-        HF_found = [comb(d + h - 1, h - 1) - len(found[d]) for d in range(max_deg + 1)]
-        return {"predicted_hilbert": HF_pred, "found_hilbert": HF_found,
-                "z0_parts_in_I0": in_I0, "missing": missing,
-                "complete": HF_pred == HF_found and all(in_I0)}
 
     # ---------------------------------------------------------------- counts over C(z)
     #
@@ -3494,9 +3181,9 @@ class PFIdeal:
     # are in J all the same -- as combinations sum f_i theta^d g_i with f_i in C(z) whose
     # order-(>k) parts cancel -- and S_K ∩ F_k, K large, is where they sit (Macaulay
     # matrix / "XL": pf_note, Proposition 'filtered bases' and the paragraph after it).
-    # filtered_dimensions measures this at a point; low_order_members solves for them with
-    # polynomial multipliers, exactly, and needs no period rows and no certificate, since
-    # a combination of certified annihilators is one.
+    # filtered_dimensions measures this at a point; low_order_members_cz solves for them
+    # with multipliers in C(z), by evaluation and interpolation (the polynomial multipliers
+    # of the Macaulay step's former "polynomial" level left with the C[z] tools in rc2).
 
     def filtered_dimensions(self, ops=None, K: int = 4, seed: int = 1) -> dict:
         """{k: dim_C(z)(S_K ∩ F_k) for k = 1..K, 'S_K': dim S_K} at one random point mod p,
@@ -3538,84 +3225,13 @@ class PFIdeal:
             out[k] = rank - sum(1 for q in piv if q < n_high)
         return out
 
-    def low_order_members(self, ops, k: int, K: int, zdeg, *, max_unknowns: int = 20000,
-                          verbose: bool = False) -> list:
-        """Polynomial operators of order <= k in the left ideal generated by `ops`, found as
-        combinations  L = sum_{g, d, c} u_{g,d,c} z^c theta^d g  with ord g + |d| <= K and
-        z^c in the box |c| <= zdeg (or an explicit exponent set), whose theta-parts of degree
-        > k cancel: the kernel of the Macaulay matrix (rows: the monomials z^a theta^b with
-        |b| > k; columns: the unknowns u), computed exactly (independent rows mod p, then
-        FLINT's integer null space, checked against every row).
-
-        Returned: the nonzero results, normalized, stripped of monomial content, in reduced
-        echelon form by leading monomial, biggest first.  Each one annihilates w0 if the
-        `ops` do (it is a combination of them), so none needs a certificate; offer them to a
-        CzBasis to see which add a C(z)-direction.  Costs nothing when the targets are met.
-        The multipliers are polynomial, so an element of J ∩ F_k whose C(z)-multipliers have
-        denominators beyond z^c cannot be found at this (K, zdeg); raise them.  Raises
-        ValueError if the system would have more than max_unknowns columns."""
-        h = self.h
-        ops = [g for g in ops if g and g.order <= K]
-        zs = _exponents(h, zdeg)
-        pairs = [(gi, d) for gi, g in enumerate(ops) for d in exponents_upto(h, K - g.order)]
-        unknowns = [(gi, d, c) for gi, d in pairs for c in zs]
-        if len(unknowns) > max_unknowns:
-            raise ValueError(f"{len(unknowns)} unknowns > max_unknowns = {max_unknowns}")
-        if not unknowns:
-            return []
-        mult = {}
-        for gi, d in pairs:
-            g = ops[gi]
-            mult[(gi, d)] = g.theta_power_mul(d) if any(d) else g
-        # rows: coefficient of z^a theta^b (|b| > k) in L, as a sparse row over the unknowns
-        rows = {}
-        for ui, (gi, d, c) in enumerate(unknowns):
-            for (a, b), v in mult[(gi, d)]._t.items():
-                if sum(b) > k:
-                    rows.setdefault((_add(a, c), b), {})[ui] = v
-        n = len(unknowns)
-        dense = [[r.get(j, 0) for j in range(n)] for r in rows.values()]
-        if verbose:
-            print(f"    Macaulay step: order <= {k} from multiples of order <= {K}, "
-                  f"|c| <= {zdeg}: {len(dense)} equations, {n} unknowns")
-        mb = _modular_backend()
-        if dense and mb is not None:
-            keep = mb.independent_rows(dense, n)
-            Kmat = _kernel_of_rows([dense[i] for i in keep], n)
-            A = fmpz_mat(len(dense), n, [x for r in dense for x in r])
-            if not _is_zero_mat(A * Kmat):
-                Kmat = _kernel_of_rows(dense, n)
-        else:
-            Kmat = _kernel_of_rows(dense, n)
-        found = []
-        for j in range(Kmat.ncols()):
-            t = {}
-            for ui, (gi, d, c) in enumerate(unknowns):
-                u = Kmat[ui, j]
-                if u == 0:
-                    continue
-                for (a, b), v in mult[(gi, d)]._t.items():
-                    key = (_add(a, c), b)
-                    t[key] = t.get(key, 0) + u * v
-            t = {m: v for m, v in t.items() if v != 0}
-            if t:
-                found.append(t)
-        out, seen = [], set()
-        for _, row in _rref_rows(found, self.term_order.key):
-            g = PFOperator(row, h=h, term_order=self.term_order).strip_content().normalized()
-            sig = frozenset(g._t.items())
-            if g and g.order <= k and sig not in seen:        # z^c g and g coincide here
-                seen.add(sig)
-                out.append(g)
-        return sorted(out, key=lambda g: (g.order, g.z_degree, len(g)))
-
     def low_order_members_cz(self, ops, k: int, K: int, *, known=(), max_degree: int = 40,
                              primes=(_P61, (1 << 61) - 31, (1 << 61) - 45), seed: int = 1,
                              max_unknowns: int = 60000, verbose: bool = False) -> list:
         """A C(z)-basis of S_K ∩ F_k -- the elements of order <= k of the ideal generated by
         `ops` that are C(z)-combinations of theta-multiples of order <= K -- as polynomial
         operators, by evaluation and interpolation.  This is the Macaulay step with RATIONAL
-        multipliers: it finds what low_order_members cannot when the multipliers have
+        multipliers: it finds what polynomial multipliers cannot when the multipliers have
         denominators (the h11 = 4 model of the development note: all six order-2 generators
         of I_PF lie in S_4 ∩ F_2 for the basis solve() proves, none with polynomial multipliers
         of degree <= 2).
@@ -3988,15 +3604,13 @@ class PFIdeal:
                          f"LM {g.leading_monomial}: {g}")
         return "\n".join(lines)
 
-    def report(self, kappa=None, K_max: int = 6, certify: bool = True, print_ops: bool = False) -> dict:
-        """Print and return the standard set of checks:
-        counts by order; dim_C(z) of the filtered pieces vs. Theorem (C(h,2) at order 2,
-        C(h+3,3) - (2h+2) at order 3); the C(z)-minimal generating set; the holonomic
-        rank bound (== 2h+2 proves the ideal is I_PF over C(z)); the Hilbert function of
-        the initial ideal ((1,h,h,1,0) in a MUM chart once the initial forms are
-        complete); the annihilation certificates; and, with kappa, the comparison with
-        the intersection ring of X."""
-        h = self.h
+    def report(self, K_max: int = 6, certify: bool = True, print_ops: bool = False) -> dict:
+        """Print and return the standard set of checks over C(z): counts by order; dim_C(z)
+        of the filtered pieces vs. Theorem 'cz' (C(h,2) at order 2, C(h+3,3) - (2h+2) at
+        order 3); the C(z)-minimal generating set; the holonomic rank bound (== 2h+2 proves
+        the ideal is I_PF over C(z)); and the annihilation certificates.  (The Hilbert
+        function of the initial forms and the comparison with the intersection ring, which
+        are about the polynomial ideal, left with the C[z] tools in 1.0.0rc2.)"""
         out = {}
         orders = sorted(g.order for g in self._gens)
         print(f"{len(self._gens)} generators, orders {orders}")
@@ -4026,24 +3640,6 @@ class PFIdeal:
         out["cz_minimal"] = mins
         print(f"C(z)-minimal generating set: {len(mins)} operators, orders "
               f"{sorted(g.order for g in mins)}")
-        H = self.hilbert_function()
-        out["hilbert"] = H
-        if H == [1, h, h, 1, 0]:
-            msg = "= (1,h,h,1,0)"
-        elif rc["complete"]:
-            msg = ("!= (1,h,h,1,0) while the ideal over C(z) is complete: the polynomial "
-                   "ideal is not saturated, so initial forms are hidden behind monomial "
-                   "factors -- saturate(), with a larger multiplier box if the default "
-                   "finds nothing; if saturation never closes it, z = 0 is not a MUM point "
-                   "in this chart (change_chart)")
-        else:
-            msg = "!= (1,h,h,1,0) and the ideal is not proven complete: widen the ansatz first"
-        print(f"Hilbert function of the initial ideal at z = 0: {H}  {msg}")
-        if kappa is not None:
-            ci = self.check_indicial(kappa)
-            out["indicial"] = ci
-            print(f"against the intersection ring: predicted {ci['predicted_hilbert']}, "
-                  f"z^0 parts in I0: {all(ci['z0_parts_in_I0'])}, missing {ci['missing']}")
         if print_ops:
             for i, g in enumerate(self._gens):
                 print(f"[{i}] order {g.order}, zdeg {g.z_degree}: {g}")
@@ -4053,7 +3649,6 @@ class PFIdeal:
         orders = sorted(g.order for g in self._gens)
         return (f"PFIdeal(h11={self.h}, {len(self._gens)} generators of orders {orders}, "
                 f"{len(self.steps)} search steps)")
-
 
 def _igcd(a, b):
     a, b = abs(a), abs(b)
@@ -6722,7 +6317,7 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
 
         p  = Polytope(points); cy = p.triangulate().cy()
         I  = from_cytools(cy)                      # computed in a MUM chart
-        I.report(kappa=I.setup.get("kappa"))
+        I.report()
 
     cap=True uses cy.mori_cone_cap(in_basis=False).extremal_rays() when the installed
     CYTools has it, else the toric Mori cone's extremal rays.  mum_setup builds the MUM
@@ -6734,11 +6329,11 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
 
     chart='mum' (default) computes directly in the MUM chart.  chart='dense' computes
     in CYTools' own chart (identity block: condition (a) holds, the support is dense)
-    with a plain z-degree bound `dense_zdeg`, then changes to the MUM chart and
-    saturates -- the better route when the MUM chart's support is thin (non-unimodular
-    Mori cone); the C(z) ideal and the rank certificate are the same in both.
-    I.setup holds the charts, the Mori coordinates, the monomial sets and (when
-    CYTools provides intersection numbers) 'kappa' for check_indicial / report."""
+    with a plain z-degree bound `dense_zdeg`, then changes to the MUM chart -- the better
+    route when the MUM chart's support is thin (non-unimodular Mori cone); the C(z) ideal
+    and the rank certificate are the same in both.  I.setup holds the charts, the Mori
+    coordinates, the monomial sets and (when CYTools provides intersection numbers)
+    'kappa'."""
     require_favorable(cy)                            # 1.0.0rc1: as solve(points=) (Reviewer C)
     Q, rays = _cytools_data(cy, cap)
     setup = mum_setup(Q, rays, basis=basis, chart_method=mum_chart)
@@ -6755,7 +6350,6 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
         I0.build(max_order, dense_zdeg, verbose=verbose)
         I = I0.change_chart(L)
         I.setup = dict(I0.setup, dense_ideal=I0)
-        I.saturate(verbose=verbose)
     else:
         I = PFIdeal.from_charges(L, mori_rays=rays, cy=cy, **kw)
         I.setup = dict(setup, computed_in=L)

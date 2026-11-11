@@ -54,7 +54,7 @@ def test_solve_proves_by_rank_once_order_3_is_filled(goal, monkeypatch, capsys):
     goal="proof" the ladder stops there; with goal="basis" it goes on (and runs out)."""
     ex = EXAMPLES["OCTIC"]
 
-    def seed(self, relations=None, certify=True, check_contained=False, **kw):
+    def seed(self, relations=None, certify=True, **kw):
         return [self.add(g) for g in _order_three_members()]
 
     def nothing(self, order, zdeg, **kw):

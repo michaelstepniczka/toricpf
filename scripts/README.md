@@ -394,8 +394,7 @@ are and writes them for Macaulay2 and Mathematica.
 `--cz-seed s`, `--last-resort auto|always|never`, `--limit K` (the K smallest classes: a smoke test),
 `--order large` (largest first), `--max-tasks` (classes per worker before it is replaced),
 `--method modular`, `--rows series`, `--geometry auto|normaliz|both` (fm is the default since r3.11.77), `--goal basis|proof`, `--lattice SPEC`, `--lattice-max N`, `--lattice-step s`, `--max-unknowns N`, `--box-max`, `--k-max`,
-`--macaulay off|diagnostic|polynomial|rational`, `--fill-box D`, `--chart auto|mum|dense`,
-`--initial-forms` (also complete the initial forms over C[z]; slower), `--shard i/N`, and
+`--macaulay off|diagnostic|rational`, `--fill-box D`, `--chart auto|mum|dense`, `--shard i/N`, and
 `--classes FILE` for classes given by charge matrices (`"kind": "charges"`, with `charges`,
 `mori_rays`, `negative`) — complete intersections, for instance.
 

@@ -48,6 +48,23 @@ What it contains:
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class.
 
+1.0.0rc2 (11 Nov 2026): the package is about the ideal over C(z) only.
+- The polynomial ideal over C[z]<theta> left the package: the completion of the initial forms
+  (`solve(initial_forms=True)`, formerly `saturate=`; `--initial-forms`), the z-adic
+  saturation (`PFIdeal.saturate`), the Hilbert function of the initial forms
+  (`hilbert_function`, `indicial_ideal`, and its line in `report()`), `check_indicial`,
+  membership with polynomial multipliers (`contains`, `in_span`, `redundant`,
+  `seed_gkz(check_contained=)`), and the Macaulay step's polynomial level
+  (`macaulay="polynomial"`, `macaulay_zdeg`). None of them was on the path of `solve()`'s
+  answer; the bases and fingerprints of the stored models are unchanged.
+- So did the entry points from before `solve()` (`run_cytools`, `run_from_data`,
+  `run_from_operators`) and the Hulek-Verrill example notebook, which read the Hilbert
+  function throughout; the Hulek-Verrill family stays as a stored model, in the tests and in
+  `examples.ipynb`.
+- `solve(confirm=True/False)`, the name of `rank_certificate=` before the release, raises
+  TypeError (a string `confirm=` is the backend's, as before).
+- `environment.yml` installs python-flint 0.9.0 from PyPI.
+
 From the release reviews (11 Nov 2026, after 1.0.0rc1's text pass):
 - A proven record must carry its proof (operators, a known route, the filtration's or the
   bound's numbers, its own class's matrix); the ledger tools refuse or flag one that does not.

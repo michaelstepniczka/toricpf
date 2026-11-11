@@ -112,7 +112,7 @@ def main():
                     help="r3.10l: bound on the census's parallelepiped points (with repetition)")
     ap.add_argument("--census-max-nodes", type=int, default=None,
                     help="r3.10l: bound on the census search's nodes")
-    ap.add_argument("--macaulay", choices=("off", "diagnostic", "polynomial", "rational"), default=None,
+    ap.add_argument("--macaulay", choices=("off", "diagnostic", "rational"), default=None,
                     help="solve(macaulay=...): the Macaulay step for an order the rank route proved "
                          "but did not exhibit (default diagnostic)")
     ap.add_argument("--macaulay-max", type=int, default=None,

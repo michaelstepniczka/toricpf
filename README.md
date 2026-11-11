@@ -48,7 +48,9 @@ it). There is no lock file: the package pins nothing beyond python-flint ≥ 0.8
 each scan record stores the versions it ran with (Python, python-flint, numpy, sympy, CYTools,
 4ti2, toricpf), the commit and a hash of the package's source.
 
-The requirements are **python-flint ≥ 0.8** (0.8 is the newest on conda-forge) and **numpy**. The
+The requirements are **python-flint ≥ 0.8** (0.8 is the newest on conda-forge) and **numpy**;
+`environment.yml` installs python-flint 0.9.0 from PyPI, the version the published results ran
+with. The
 extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
 for the multimodular backend), `display` (sympy, factored printing) and `test`.
 
@@ -73,7 +75,9 @@ the Markov basis's place, and a 4ti2 that fails is reported once and replaced th
 |---|---|---|
 | annihilation | every operator of the basis kills ϖ₀ **to all orders** (a proof, or a witness N where it fails) | the recurrence of the closed form, region by region: `certify` |
 | completeness over C(z) | the basis has C(h,2) independent operators of order 2 and fills I_≤3 (Corollary "cz"), or its ideal has holonomic rank ≤ 2h+2, hence equals I_PF and its solution space is exactly the span of the periods | `CzBasis`, `holonomic_rank_bound` |
-| MUM structure (C[z], optional) | the initial forms at z = 0 have Hilbert function (1,h,h,1,0) = the even cohomology of X | `solve(..., initial_forms=True)` |
+
+Everything is over C(z): the polynomial ideal over C[z]⟨θ⟩ — the initial forms at z = 0,
+their Hilbert function, saturation — is not part of the package.
 
 The rank and dimension checks are evaluated at an integer point modulo a 61-bit prime. Both
 need only *lower* bounds on ranks over C(z), and specialization never raises a rank, so a
@@ -167,7 +171,7 @@ everything built afterwards, `solve()` included. See [docs/multimodular.md](docs
 
 ```
 src/toricpf/   the package; src/toricpf/README.md says what each file does
-examples/      quickstart.ipynb, examples.ipynb, the Hulek-Verrill notebook
+examples/      quickstart.ipynb, examples.ipynb, analysis.ipynb
 data/          polys1.txt, polys2.txt, ...: Kreuzer-Skarke polytopes by h11 (data/README.md)
 scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.md), single
                classes and benchmarks, compare_mathematica.py (operators from another program

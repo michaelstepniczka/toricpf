@@ -280,7 +280,7 @@ def test_generate_pf_confirm_and_graver_source():
         seen.update(kw)
         raise RuntimeError("stop here")
 
-    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "graver_source": "4ti2"}
+    opts = {"box_max": 0, "k_max": 6, "graver_source": "4ti2"}
     task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]]}
     rec = gp._solve(task, opts, (None, SimpleNamespace(solve=fake_solve), None))
     assert rec["status"] == "error" and "stop here" in rec["error"]
@@ -297,7 +297,7 @@ def test_generate_pf_r310k_options():
         seen.update(kw)
         raise RuntimeError("stop here")
 
-    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "graver_source": "4ti2-box",
+    opts = {"box_max": 0, "k_max": 6, "graver_source": "4ti2-box",
             "graver_radius": 4, "graver_whole": "cut", "lattice_base": "whole",
             "graver_whole_order3": True}
     task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]]}
@@ -365,7 +365,7 @@ def test_progress_log_of_a_killed_solve(tmp_path):
         print(_rung_line("+ graver^2 deg<=7", 358, "S_2 9/10, S_3 44/44", 414.4, c3=0))
         raise RuntimeError("stop here")
 
-    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "progress_dir": str(tmp_path)}
+    opts = {"box_max": 0, "k_max": 6, "progress_dir": str(tmp_path)}
     task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]],
             "glsm_id": "0123456789ab"}
     out, err = sys.stdout, sys.stderr
@@ -417,7 +417,7 @@ def test_partial_records(tmp_path):
     task = {"kind": "charges", "charges": [[-2, 1, 1]], "mori_rays": [[-2, 1, 1]],
             "glsm_id": "0123456789ab"}
     mods = (None, SimpleNamespace(solve=fake_solve), None)
-    opts = {"box_max": 0, "k_max": 6, "initial_forms": False, "progress_dir": str(tmp_path),
+    opts = {"box_max": 0, "k_max": 6, "progress_dir": str(tmp_path),
             "partial_records": True}
     rec = gp._solve(task, opts, mods)
     assert rec["status"] == "error" and rec["peak_rss"] in ("exact", "upper bound")

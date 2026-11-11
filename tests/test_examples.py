@@ -54,7 +54,6 @@ def test_quintic_build():
     I.build(4, 1)
     assert [g.order for g in I] == [4]
     assert I.rank_certificate()["complete"]
-    assert I.hilbert_function() == [1, 1, 1, 1, 0]
 
 
 def test_octic_build():
@@ -62,7 +61,6 @@ def test_octic_build():
     I.build(3, 1)
     assert sorted(g.order for g in I) == [2, 3]
     assert I.rank_certificate()["complete"]
-    assert I.hilbert_function() == [1, 2, 2, 1, 0]
     c = I.cz_generator_counts()
     assert c["order2"] == (1, 1) and c["order3"] == (1, 1)
 
@@ -81,7 +79,6 @@ def test_octic_published_pair():
         J.add(g)
     assert not J.certify_all()
     assert J.rank_certificate()["rank_bound"] == 6
-    assert J.hilbert_function() == [1, 2, 2, 1, 0]
     S = solve(charges=e["mum_charges"], mori_rays=e["mori_rays"], verbose=False)
     assert S.compare_cz(S.setup["cz"]["basis"], [L1, L2]) == {2: (1, 1, 1), 3: (4, 4, 4)}
 
@@ -90,7 +87,6 @@ def test_p1_four_published_model():
     J = solve_example("P1FOUR", box_max=1)
     assert sorted(g.order for g in J) == [2] * 12
     assert J.rank_certificate()["complete"]
-    assert J.hilbert_function() == [1, 4, 4, 1, 0]
     c = J.cz_generator_counts()
     assert c["order2"] == (6, 6) and c["order3"] == (0, 0)
     assert len(J.setup["ladder"]) == 1
@@ -104,43 +100,6 @@ def test_hulek_verrill_from_a_scrambled_basis():
               verbose=False)
     cz = I.setup["cz"]
     assert cz["complete"] and sorted(g.order for g in cz["basis"]) == [2] * 10
-
-
-def _hv_frobenius():
-    """examples/hv_frobenius.py (standard library only), imported by its path."""
-    import importlib.util
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "examples" / "hv_frobenius.py"
-    spec = importlib.util.spec_from_file_location("hv_frobenius", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_hulek_verrill_frobenius_solutions():
-    """Of the 32 Frobenius solutions of the box operators (Candelas, de la Ossa, Kuusela and
-    McGovern, arXiv:2111.02440, (3.12)-(3.14)), the closed form annihilates exactly the span of
-    their 12 periods (3.27): modulo eps_i^2, L_{e,P_e} varpi^eps = P_e(eps) z^eps and B_k varpi^eps
-    = 0.  The basis solve() finds from a scrambled lattice basis annihilates the same 12."""
-    hvf = _hv_frobenius()
-    boxes = [hvf.box(k) for k in range(5)]
-    crosses = [hvf.cross(e) for e in range(5)]
-    per = [x for _, x in hvf.periods()]
-    for e, L in enumerate(crosses):
-        assert L == hvf.cross_general(hvf.P_e(e))
-        for q in hvf.exps(3):
-            assert hvf.E_q(boxes[e], q) == {}
-            assert hvf.E_q(L, q) == (hvf.peval_A(hvf.P_e(e), hvf.Z0) if not any(q) else {})
-    ideal, _, _, _ = hvf.check_algebra(boxes + crosses, 3)
-    assert len(ideal) == 20 and len(hvf.nullspace(ideal)) == 12
-    assert all(sum(a * b for a, b in zip(x, r)) == 0 for x in per for r in ideal.values())
-    ns, _ = hvf.check_direct(boxes + crosses, 1)
-    assert len(ns) == 12 and hvf.rank(ns + per) == 12
-    ex = EXAMPLES["HULEK_VERRILL"]
-    J = solve(charges=ex["scrambled_charges"], mori_rays=ex["mori_rays"], negative=ex["negative"],
-              verbose=False)
-    ns, _ = hvf.check_direct([hvf.from_terms(g._t) for g in J.setup["cz"]["basis"]], 1)
-    assert len(ns) == 12 and hvf.rank(ns + per) == 12
 
 
 @pytest.fixture(scope="module")
@@ -223,7 +182,7 @@ def test_thin5_search_certified_deepens_past_false_operators():
     e6 = EXAMPLES["THIN5"]
     mori6 = frozenset({(0,) * 5} | {tuple(int(i == a) for i in range(5)) for a in range(5)})
     J6 = PFIdeal.from_charges(e6["charges"], mori_rays=e6["mori_rays"])
-    J6.seed_gkz(relations=e6["mori_rays"], check_contained=False)
+    J6.seed_gkz(relations=e6["mori_rays"])
     got = J6.search_certified(2, mori6 | {(0, 1, 2, 1, 0)})
     assert all(J6.certify(g).ok for g in got)
     assert any(nbad for _, _, nbad in J6.last_certified_search)
@@ -231,22 +190,21 @@ def test_thin5_search_certified_deepens_past_false_operators():
 
 
 @pytest.mark.slow
-def test_x30_chart_change_and_saturation():
+def test_x30_chart_change():
+    """The eleven X_30 operators of an earlier run in the LLL chart: the ideal over C(z) is
+    complete there, and the same after the change to the MUM chart (chart-independent).  The
+    saturation that completes the polynomial generating set in the MUM chart is not part of
+    this package since 1.0.0rc2."""
     ex = EXAMPLES["X30"]
     I = PFIdeal.from_charges(ex["charges"])
     for g in operators("X30"):
         I.add(g)
-    I.setup["kappa"] = ex["kappa"]
     assert I.holonomic_rank_bound()[0] == 10
     c = I.cz_generator_counts()
     assert c["order2"] == (6, 6) and c["order3"] == (3, 3) and c["c3"] == 3
-    assert I.hilbert_function() != [1, 4, 4, 1, 0]            # the LLL chart is not MUM
     Jm = I.change_chart(ex["mum_charges"])
-    assert Jm.hilbert_function() == [1, 4, 4, 2, 1]
-    assert len(Jm.saturate()) == 1
-    assert Jm.hilbert_function() == [1, 4, 4, 1, 0]
-    assert Jm.check_indicial(Jm.setup["kappa"])["complete"]
     assert Jm.rank_certificate()["complete"]
+    assert Jm.cz_generator_counts()["c3"] == 3
 
 
 def test_charts_and_geometry():
@@ -332,17 +290,15 @@ def test_default_mum_chart():
 
 
 def test_rank_certificate_keyword():
-    """solve(rank_certificate=...), the second proof's new name (the release): recorded in
-    params; the old solve(confirm=True/False) still works, with a DeprecationWarning, and a
-    string confirm= now reaches the backend (MMConfig(confirm=...))."""
+    """solve(rank_certificate=...), the second proof's name since the release: recorded in
+    params; the pre-release solve(confirm=True/False) raises TypeError since 1.0.0rc2, and a
+    string confirm= reaches the backend (MMConfig(confirm=...))."""
     ex = EXAMPLES["OCTIC"]
     kw = dict(charges=ex["charges"], mori_rays=ex["mori_rays"], verbose=False)
     I = solve(rank_certificate=False, **kw)
     assert I.setup["cz"]["params"]["rank_certificate"] is False and I.setup["cz"]["complete"]
-    with pytest.warns(DeprecationWarning, match="rank_certificate"):
-        J = solve(confirm=False, **kw)
-    assert J.setup["cz"]["params"]["rank_certificate"] is False
-    assert J.setup["cz"]["fingerprint"] == I.setup["cz"]["fingerprint"]
+    with pytest.raises(TypeError, match="rank_certificate"):
+        solve(confirm=False, **kw)
     K = solve(confirm="canonical", **kw)
     assert K.mm.confirm == "canonical" and K.setup["cz"]["params"]["rank_certificate"] is True
 
@@ -351,7 +307,7 @@ def test_rank_certificate_keyword():
 def test_simplicial_p2_x_f2_graver_closes():
     assert "P2 x F2" in SIMPLICIAL
     K = simplicial_test("P2 x F2")
-    assert K.hilbert_function() == [1, 3, 3, 1, 0] and K.rank_certificate()["complete"]
+    assert K.rank_certificate()["complete"]
 
 
 def test_read_polys_formats(tmp_path):

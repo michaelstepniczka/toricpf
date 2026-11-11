@@ -7,7 +7,7 @@ maximal unipotent monodromy, reconstructed from the fundamental period, with pro
 
 Modules (see README.md in this folder)
     toricpf.ideal         operators, ideals, the search, certificates, charts, GKZ, CYTools glue
-    toricpf.driver        solve() and the older entry points (run_cytools, run_from_data, ...)
+    toricpf.driver        solve(): the ladder, the proofs, the record
     toricpf.multimodular  the multimodular backend: solve(..., method="multimodular")
     toricpf.export        operators to Macaulay2 (Dmodules) and Mathematica (HolonomicFunctions)
     toricpf.analysis      after the proof (a provisional API): another basis (CYTools'), Yukawa
@@ -18,8 +18,8 @@ Modules (see README.md in this folder)
 from .ideal import (Ansatz, Certificate, CzBasis, GLSMPeriod, PFIdeal, PFOperator, TermOrder,
                     __version__, box_operator, certify_annihilation, from_cytools,
                     gkz_operators, mum_setup)
-from .driver import run_cytools, run_from_data, run_from_operators, solve
+from .driver import solve
 
 __all__ = ["Ansatz", "Certificate", "CzBasis", "GLSMPeriod", "PFIdeal", "PFOperator", "TermOrder",
            "__version__", "box_operator", "certify_annihilation", "from_cytools", "gkz_operators",
-           "mum_setup", "run_cytools", "run_from_data", "run_from_operators", "solve"]
+           "mum_setup", "solve"]
