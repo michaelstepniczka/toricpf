@@ -43,7 +43,7 @@ What it contains:
   demonstrates them, h11 = 1 to 4, with the references they are compared with.
 - The scans: `scripts/generate_pf.sh` and the steps it runs, partial records and progress logs,
   the ledger tools (merge, verify, audit, compare) and the reports.
-- Installation with pip, conda (`environment.yml`) or uv; CI tests the pip and uv routes on
-  every push.
+- Installation with pip, conda (`environment.yml`) or uv; the requirements are python-flint >= 0.8
+  and numpy. CI tests the pip and uv routes on every push.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class.

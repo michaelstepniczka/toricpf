@@ -41,10 +41,10 @@ pip install -e ".[all,test]"
 [uv](https://docs.astral.sh/uv/) works the same way: `uv pip install -e ".[all,test]"` installs
 into the active conda or virtual environment. Without conda, `uv venv` makes a `.venv` in the
 repository, which `uv pip install -e ".[test]"` then fills (run `.venv/bin/python`, or activate
-it). There is no lock file: the package pins nothing beyond python-flint ≥ 0.8, and each scan
-record stores the Python, python-flint and CYTools versions and the commit it ran with.
+it). There is no lock file: the package pins nothing beyond python-flint ≥ 0.8 and numpy, and
+each scan record stores the Python, python-flint and CYTools versions and the commit it ran with.
 
-The one hard requirement is **python-flint ≥ 0.8** (0.8 is the newest on conda-forge). The
+The requirements are **python-flint ≥ 0.8** (0.8 is the newest on conda-forge) and **numpy**. The
 extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
 for the multimodular backend), `display` (sympy, factored printing) and `test`.
 

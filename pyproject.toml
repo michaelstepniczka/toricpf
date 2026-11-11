@@ -19,7 +19,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Physics",
   "Programming Language :: Python :: 3",
 ]
-dependencies = ["python-flint>=0.8"]      # 0.8.0 is the newest on conda-forge; CI tests 0.8.0 and the newest
+dependencies = ["python-flint>=0.8", "numpy>=1.24"]   # python-flint 0.8.0 is the newest on conda-forge; CI tests 0.8.0 and the newest
 
 [project.optional-dependencies]
 cytools = ["cytools>=1.4"]                # polytopes in (solve(points=...)); brings its own dependencies
