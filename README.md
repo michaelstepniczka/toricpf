@@ -38,6 +38,12 @@ Or, in an existing environment with Python ≥ 3.10:
 pip install -e ".[all,test]"
 ```
 
+[uv](https://docs.astral.sh/uv/) works the same way: `uv pip install -e ".[all,test]"` installs
+into the active conda or virtual environment. Without conda, `uv venv` makes a `.venv` in the
+repository, which `uv pip install -e ".[test]"` then fills (run `.venv/bin/python`, or activate
+it). There is no lock file: the package pins nothing beyond python-flint ≥ 0.8, and each scan
+record stores the Python, python-flint and CYTools versions and the commit it ran with.
+
 The one hard requirement is **python-flint ≥ 0.8** (0.8 is the newest on conda-forge). The
 extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
 for the multimodular backend), `display` (sympy, factored printing) and `test`.
@@ -184,8 +190,9 @@ repository when it is ready. The docstrings and docs cite their statements by na
 * `tests/test_multimodular.py`: the multimodular backend against the existing path, setting by
   setting, and PyNormaliz against the built-in polyhedral code (skipped without PyNormaliz).
 
-CI runs the fast tests on every push (Linux, Python 3.10–3.14, once with every extra, and once
-with the oldest python-flint allowed, 0.8.0), and the slow tests, the notebooks and macOS weekly.
+CI runs the fast tests on every push (Linux, Python 3.10–3.14, once with every extra, once
+with the oldest python-flint allowed, 0.8.0, and once installed with uv), and the slow tests, the
+notebooks and macOS weekly.
 
 ## Versions
 

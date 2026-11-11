@@ -46,6 +46,18 @@ jobs:
       - run: pip install -e ".[test]" "python-flint==0.8.0"
       - run: pytest --timeout=1800
 
+  # The same install with uv instead of pip (its resolver and build front end, a fresh .venv),
+  # so that the uv route in the README is tested too.
+  uv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: uv venv --python 3.12
+      - run: uv pip install -e ".[test]"
+      - run: .venv/bin/python -m pytest --timeout=1800
+
   # Every extra: CYTools, PyNormaliz, sympy.
   full:
     runs-on: ubuntu-latest
