@@ -17,7 +17,6 @@ dependencies:
   - normaliz
   - scipy
   - cvxopt
-  - python-flint>=0.8
   - ppl
   - pplpy                    # ready-built here: pip would compile it and needs GMP via pkg-config
   - pkg-config               # in case another package has to be built from source
@@ -30,6 +29,9 @@ dependencies:
   - jupyterlab
   - pip
   - pip:
+      # python-flint 0.9.0 from PyPI, the version the published results ran with (conda-forge's
+      # newest is 0.8.0; toricpf itself needs >= 0.8, which CI tests)
+      - python-flint==0.9.0
       # CYTools' pip dependencies, as in its environment file
       - pandas
       - pyarrow
