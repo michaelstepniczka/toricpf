@@ -45,7 +45,8 @@ pip install -e ".[all,test]"
 into the active conda or virtual environment. Without conda, `uv venv` makes a `.venv` in the
 repository, which `uv pip install -e ".[test]"` then fills (run `.venv/bin/python`, or activate
 it). There is no lock file: the package pins nothing beyond python-flint ≥ 0.8 and numpy, and
-each scan record stores the Python, python-flint and CYTools versions and the commit it ran with.
+each scan record stores the versions it ran with (Python, python-flint, numpy, sympy, CYTools,
+4ti2, toricpf), the commit and a hash of the package's source.
 
 The requirements are **python-flint ≥ 0.8** (0.8 is the newest on conda-forge) and **numpy**. The
 extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
@@ -87,7 +88,8 @@ low-order generators are not exhibited. `solve()` runs until the basis is filled
 ## After the proof
 
 `toricpf.analysis` works on a `solve()` result (docs/guide.md, "After the proof"; the notebook
-`examples/analysis.ipynb` explains and demonstrates each function):
+`examples/analysis.ipynb` explains and demonstrates each function). Its API is provisional in
+1.0: the functions stay, their tuning keywords may change.
 
 ```python
 from toricpf import analysis
@@ -182,7 +184,7 @@ repository when it is ready. The docstrings and docs cite their statements by na
 
 ## Tests
 
-* `pytest`: the fast tests (a few minutes).
+* `pytest`: the fast tests (about a minute with python-flint; a few minutes on a slow machine).
 * `pytest --runslow`: everything.
 * `pytest --nbmake examples/`: run the notebooks.
 

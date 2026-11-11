@@ -5289,8 +5289,8 @@ def _screened_combinations(cands, h: int, Q, negative=(0,), screen_origin: bool 
     mum_bases.  Decided in floating point by numpy, a batch at a time, and only where the
     verdict is unambiguous (within 0.25 of an integer: the entries are exact integers when
     det = +-1), so the survivors include every MUM basis and come in the same order;
-    mum_bases' exact test decides on them.  Without numpy (not a dependency of toricpf;
-    CYTools brings it), or for h < 3, every combination.  On the h11 = 5 class 175f4c36835c
+    mum_bases' exact test decides on them.  Without numpy (a requirement of toricpf since
+    1.0.0rc1, so only if its import fails), or for h < 3, every combination.  On the h11 = 5 class 175f4c36835c
     (49 candidates, the first basis at combination 412724 of 1906884) this takes the search
     for the first chart from 50 s to under a second."""
     try:
@@ -6431,7 +6431,7 @@ def min_degree_mum_chart(bases, negative=(0,)) -> tuple:
     the smallest X_1 + ... + X_h on the support.  On the 44 slowest h11 = 5 classes with 2-36
     charts (the 31 Oct ledger), moving each recorded basis into every chart of its census
     lowered its largest z-degree in 22, and this choice reached the best of them in 33
-    (docs/development/EXPERIMENTAL.md, r3.10i)."""
+    (docs/options.md, r3.10i)."""
     L0 = [tuple(int(x) for x in r) for r in bases[0][1]]
     rays = support_rays(L0, negative)
     degrees = [chart_ray_degree(rays, L0, [tuple(int(x) for x in r) for r in L]) for _, L in bases]
@@ -6463,7 +6463,7 @@ def chart_hop_choice(ops, Q_cur, bases, negative=(0,)) -> tuple:
     of each recorded basis out, the chart where the others are smallest lowered its moved
     degree in 21 of the 44 slowest multi-chart h11 = 5 classes and raised it in 1 (support
     degree alone, min_degree: 18 and 5); chosen from the operators found through + Markov,
-    19 and 2 (docs/development/EXPERIMENTAL.md)."""
+    19 and 2 (docs/options.md)."""
     Q_cur = [tuple(int(x) for x in r) for r in charges_with_origin(Q_cur)]
     h = len(Q_cur)
     rays = support_rays(Q_cur, negative)

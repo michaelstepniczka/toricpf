@@ -10,8 +10,9 @@ Modules (see README.md in this folder)
     toricpf.driver        solve() and the older entry points (run_cytools, run_from_data, ...)
     toricpf.multimodular  the multimodular backend: solve(..., method="multimodular")
     toricpf.export        operators to Macaulay2 (Dmodules) and Mathematica (HolonomicFunctions)
-    toricpf.analysis      after the proof: another basis (CYTools'), Yukawa couplings, the
-                          discriminant locus, the Riemann symbol (h = 1)
+    toricpf.analysis      after the proof (a provisional API): another basis (CYTools'), Yukawa
+                          couplings, the discriminant locus, the genus-0 Gopakumar-Vafa
+                          invariants, the Riemann symbol (h = 1)
     toricpf.examples      every stored model as data, and the polytope lists in data/
 """
 from .ideal import (Ansatz, Certificate, CzBasis, GLSMPeriod, PFIdeal, PFOperator, TermOrder,

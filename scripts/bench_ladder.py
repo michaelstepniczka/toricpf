@@ -25,7 +25,8 @@
 For each class (by glsm_id prefix, looked up in ../outputs/h11_{n}/glsm_classes.json and the
 ledgers) or stored example, and each mode, one solve() in a fresh process with a time limit,
 with the scan's backend settings (multimodular, identity rows, one process; --workers auto
-for all cores inside each solve).  Prints one line per run as it finishes and a table at the
+for all cores inside each solve) and its ladder (--box-max 0 as in generate_pf.py and solve()
+since 1.0.0rc1; it was 3).  Prints one line per run as it finishes and a table at the
 end; every run is also appended to --out (JSON lines), so a stopped benchmark keeps what it
 measured.  Columns: status, closing rung, rungs searched / skipped, the order-3 escalation,
 seconds, operators certified / found, the seconds of the certificates and of the null spaces'
@@ -193,7 +194,7 @@ def main():
     ap.add_argument("--lattice-step", default=None,
                     help="comma list of lattice_step values for 'fixed' (each one is a mode of its "
                          "own), e.g. 1,2 -- the r3.5 scans ran with 2, the r3.6 scan with 1")
-    ap.add_argument("--box-max", type=int, default=3)
+    ap.add_argument("--box-max", type=int, default=0)
     ap.add_argument("--goal", choices=("basis", "proof"), default="basis")
     ap.add_argument("--last-resort", choices=("auto", "always", "never"), default="auto")
     ap.add_argument("--lattice", default=None,

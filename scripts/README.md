@@ -60,8 +60,7 @@ toricpf/                  the repository
 
 Paths are resolved from this folder — `../data` and `../outputs`, changed with `DATA_DIR` and
 `OUT_DIR` at the top of `generate_pf`. The Picard–Fuchs code is the package `toricpf`
-(installed, or found in `../src`), else the loose files `pf_ideal.py`, … in `../src` or the
-repository root.
+(installed, or found in `../src`).
 `outputs/.gitignore` keeps the lock and temporary files out of git; to keep all generated
 results out of it, replace its lines by `*`, `!README.md` and `!.gitignore`.
 
@@ -221,7 +220,7 @@ which the fixed ladder closes on graver² ≤ 8 without any box.
 python solve_one.py 4 a44fa37bfd48 --ladder cost --timeout 7200      # verbose, the rungs as they run
 nohup python solve_one.py 4 a44fa37bfd48 > ../outputs/logs/a44fa37bfd48.log 2>&1 &
 python solve_one.py 5 0b65ded41e02 --charts 3                        # the MUM charts; no solve
-python solve_one.py 5 0b65ded41e02 --mum-chart direct                # experimental chart (thin, slower)
+python solve_one.py 5 0b65ded41e02 --mum-chart census                # census chart 0 (the ledgers before 4 Nov)
 python solve_one.py 4 14866d03a0de --coef-sizes                      # primes, coefficient sizes
 python solve_one.py 4 14866d03a0de --coef-sizes --no-novelty-first   # every generator reconstructed
 python solve_one.py 5 010c306c85df --profile 30                      # where the time goes (cProfile)
@@ -280,7 +279,7 @@ basis, i.e. for the ideal when proven, whatever the presentation) — must agree
 differ is the closing rung, the number of terms (a presentation is not canonical), the
 seconds and the certification counts. It prints the counts of classes with the same answer, with the same answer in another
 presentation, and with a different answer (listed: those need looking at), and the time totals
-of both runs. When some charts differ (`--mum-chart direct` against the scan), the time of the
+of both runs. When some charts differ (`--mum-chart census` against the scan, say), the time of the
 classes proven in both is split by chart, total and ladder seconds: the same-chart classes run
 the same computation twice, so their ratio is the load between the runs, and the other group
 is read against it. To test r3.6 against the r3.5 ledger: rerun a sample into a fresh folder,
@@ -405,9 +404,8 @@ are and writes them for Macaulay2 and Mathematica.
 * The Picard–Fuchs code is the package `toricpf` (installed, or in `../src`), whatever it calls
   its modules: the scripts take the module that defines `PFIdeal`, the one that defines
   `solve()` and the one that defines `certify_fast` (the multimodular path; without it they use
-  exact null spaces and say so). Without the package, the loose files `pf_ideal.py`,
-  `pf_ideal_polytope.py` and `pf_multimodular.py` in `../src` or the repository root.
-  `export TORICPF_MODULES="pkg.a,pkg.b,pkg.c"` names the three modules explicitly.
+  exact null spaces and say so). `export TORICPF_MODULES="pkg.a,pkg.b,pkg.c"` names the three
+  modules explicitly.
 * CYTools for the polytopes (favorability, points, normal form, triangulation).
 * macOS: the script is plain bash 3.2; it keeps the Mac awake (`caffeinate -i`) while it
   runs and keeps BLAS/OpenMP single-threaded (the parallelism is one process per core).

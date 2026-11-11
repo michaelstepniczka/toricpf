@@ -195,7 +195,7 @@ def choose_chart(Q_mum, *, negative=(0,), chart="auto", series_rows=False, thin_
     stays in the MUM chart -- without computing the dense chart (r3.11.5).  Until r3.11.5 it
     was computed for the reason's text alone ("thin support, ... identity rows do not mind"),
     and its Fourier-Motzkin elimination over Q was most of a solve's setup at h11 = 7: about
-    83% on 155bc7af8f68 (cProfile, sandbox, 4 Nov)."""
+    83% on 155bc7af8f68 (cProfile, a test environment, 4 Nov)."""
     h = len(Q_mum)
     if chart == "mum":
         return Q_mum, None, "MUM chart"
@@ -870,7 +870,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         |m_a| <= 3 of the chart (graver_monomials), which finds exactly the Graver elements
         inside it; "4ti2" takes 4ti2's whole Graver basis (graver_monomials_4ti2; the scan,
         with a warning, when 4ti2 is missing) -- experimental (r3.9f): the same ideal, other
-        rungs (docs/development/EXPERIMENTAL.md).  r3.10k, experimental: "4ti2-box" takes
+        rungs (docs/options.md).  r3.10k, experimental: "4ti2-box" takes
         4ti2's elements with max |m_a| <= graver_radius (3), "scan-exact" the scan without
         the non-Graver vectors it keeps in 6 of the 4897 h11 = 5 classes -- the same set,
         and what "4ti2-box" falls back to without 4ti2; graver_radius is the box's R for

@@ -1,6 +1,11 @@
 """toricpf.analysis -- what follows from the Picard-Fuchs ideal once it is known: the ideal in
 another basis of the charge lattice (CYTools' basis, say), the Yukawa couplings, the discriminant
-locus, and for one parameter the Riemann symbol of the operator.
+locus, the genus-0 Gopakumar-Vafa invariants, and for one parameter the Riemann symbol of the
+operator.
+
+A provisional API (1.0): the functions and what they compute stay, but their tuning keywords
+(extra_degree, margin, max_pole, max_degree, operator, max_unknowns) may change in 1.x without
+a deprecation.  Nothing in the search or the proofs calls this module.
 
     import toricpf
     from toricpf import analysis
@@ -1199,7 +1204,7 @@ def _ufactor(a) -> list:
                 prod = _umul(prod, f)
         if prod == _umonic(a):
             return sorted(out, key=lambda t: (len(t[0]), t[0]))
-    except Exception:  # noqa: BLE001 -- no fmpz_poly (the sandbox's stand-in), or another API
+    except Exception:  # noqa: BLE001 -- no fmpz_poly (a pure-Python stand-in for python-flint), or another API
         pass
     out = []
     for g, i in _usquarefree(a):

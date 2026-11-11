@@ -78,7 +78,8 @@ def by_chart(A: dict, B: dict, ids) -> list:
     """Time totals of the classes proven in both runs, split by chart:
     [(relation, classes, seconds A, seconds B, ladder A, ladder B)].  A class in the same chart
     runs the same computation in both, so the ratio of that group is the load between the two
-    runs; the group whose chart differs (--mum-chart direct, say) is read against it."""
+    runs; the group whose chart differs (--mum-chart census against min_degree, say) is read
+    against it."""
     both = [g for g in ids if A[g].get("status") == "proven" and B[g].get("status") == "proven"]
     out = []
     for rel in ("same chart", "chart differs", "chart not recorded"):

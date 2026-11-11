@@ -61,7 +61,7 @@ Out: ../outputs/h11_{n}/records.jsonl      one JSON record per class, appended a
                                            before the fill (recorded proven, short).  A later
                                            run can start from it.  Removed once recorded.
 
-Each class is solved once, with pf_ideal_polytope.solve(points=<its representative>) -- the
+Each class is solved once, with toricpf.solve(points=<its representative>) -- the
 default ladder, C(z) only, every operator of the basis certified -- through the multimodular
 path with series-free rows unless --method modular.
 

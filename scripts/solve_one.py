@@ -29,8 +29,8 @@ reconstruction, certificates).  Nothing is written to any ledger.
 
 --charts K lists the MUM charts instead of solving (since r3.10i with the total degree of the
 support cone's rays in each, and the chart --mum-chart min_degree takes):
-the time to the first one (the chart the
-scan uses, chart 0), the chart --mum-chart direct would build, then the whole census mum_bases
+the time to the first one (census chart 0), the chart --mum-chart min_degree takes (the
+scans' chart), then the whole census mum_bases
 enumerates -- its size and its first K charts.  The census is finite but not every MUM chart (any unimodular cone of nef classes
 containing -K_V is one, and refining one gives more); on the heaviest h11 = 5 classes it runs
 for minutes to an hour.

@@ -537,7 +537,7 @@ def _identity_row(N, groups, n, p, lcols, reg):
 # the terms sorted by their number of factors, so that the terms with a factor in slot s are a
 # prefix; the linear forms l_j . N from the coordinates mod p; the values scattered into the
 # columns by monomial.  The same residues (the factors in another order).  On the thin model's
-# Graver rung (sandbox): 2-6x at order 2, 3.5-7x at order 3.  What a region needs of the
+# Graver rung (a test environment): 2-6x at order 2, 3.5-7x at order 3.  What a region needs of the
 # geometry (`_np_region_plan`) is kept for the last few systems.
 
 _NUMPY = None                 # the numpy module once imported, False if it is not there
@@ -554,7 +554,7 @@ def _np():
         try:
             import numpy
             _NUMPY = numpy
-        except ImportError:                 # pragma: no cover - CYTools brings numpy
+        except ImportError:                 # pragma: no cover - numpy is a requirement
             _NUMPY = False
     return _NUMPY or None
 
@@ -2031,7 +2031,7 @@ def _phi_zero_flint(h, cols, neg, by_z, Ap, fixed, free, tmax, smin):
     each column's prefix products are built once, a term is P_a(N - a) times one prefix product a
     column, and Phi is their sum: a few large products in FLINT where expand() makes one pass
     over a growing dict a factor (on c7c9bfc76c05's operator of z-degree 15, the interior
-    region's expansion was 230 s of its 242 s certificate in the sandbox)."""
+    region's expansion was 230 s of its 242 s certificate in a test environment)."""
     try:
         from flint import fmpz_mpoly_ctx
     except ImportError:
