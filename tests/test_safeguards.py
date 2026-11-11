@@ -240,3 +240,16 @@ def test_an_unknown_keyword_is_named_as_such():
     with pytest.raises(TypeError, match=r"\['max_unknown'\]: not keywords of solve\(\)"):
         solve(charges=[[-5, 1, 1, 1, 1, 1]], mori_rays=[[-5, 1, 1, 1, 1, 1]], verbose=False,
               max_unknown=5)
+
+
+def test_require_favorable_with_cytools():
+    """B5 on a real CalabiYau (where CYTools is installed): its polytope is read and checked, with
+    no warning that favorability went unchecked."""
+    import warnings
+    cytools = pytest.importorskip("cytools")
+    from toricpf.ideal import require_favorable
+    t = cytools.Polytope(EXAMPLES["QUINTIC"]["points"]).triangulate()
+    cy = t.cy() if hasattr(t, "cy") else t.get_cy()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        require_favorable(cy)
