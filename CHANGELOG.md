@@ -48,6 +48,16 @@ What it contains:
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class.
 
+Since 1.0.0rc3 (draft): the results read without the package. Docs, scripts and tests only.
+- `docs/DATA.md`: what a record holds and how to read its operators: the chart (`charges`,
+  origin column first), the fundamental period's coefficients from it, theta = z d/dz with the
+  z-monomials to the left in `basis_terms`, and what `status`, `filled` and `c3` say about the
+  basis.
+- `scripts/read_pf.py`: the same with the standard library alone: the newest record of each
+  class over plain or gzipped ledgers, the operators as dictionaries or readable strings, the
+  period's coefficients, and an exact check that every operator annihilates the period through
+  a total degree (`--check D`). `tests/test_read_pf.py` checks it against the package.
+
 1.0.0rc3 (11 Nov 2026): the results say which run proved each class. Scripts only; the package
 is that of 1.0.0rc2.
 - `_common.provenance` reads off a record's options and environment whether it was made by

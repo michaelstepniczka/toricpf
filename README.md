@@ -138,7 +138,9 @@ The ledgers (one JSON record per class: the class, its polytopes, the chart, the
 with exact coefficients, the route of the proof, timings, the code version) and the tables made
 from them (`glsms`, `polytopes`, `operators` as Parquet, and a text view) are attached to the
 GitHub release as `toricpf-results-h11-1-5.tar.gz`; `docs/outputs.md` describes them and
-`scripts/pf_outputs.py` loads them (`load(5)`). A class the ladder leaves open is recorded as
+`scripts/pf_outputs.py` loads them (`load(5)`). `docs/DATA.md` says how to read a record's
+chart, period and operators, and `scripts/read_pf.py` does it with the standard library alone,
+checking every operator against the period. A class the ladder leaves open is recorded as
 such: its record says exactly what it lacks (the operators found, and which orders are short),
 and a proven one carries its proof.
 
@@ -188,7 +190,8 @@ scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.m
                against toricpf's answer)
 tests/         pytest; the slow tests need --runslow
 docs/          guide.md, multimodular.md, outputs.md (the scans' records and tables),
-               options.md (the register of options)
+               DATA.md (reading the records, with or without the package), options.md (the
+               register of options)
 ```
 
 The notes that state and prove what the code uses (the PF-ideal note, the algorithm note, the

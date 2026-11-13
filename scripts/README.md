@@ -286,6 +286,20 @@ is read against it. To test r3.6 against the r3.5 ledger: rerun a sample into a 
 `OUT_DIR=../outputs_r36 ./generate_pf 4 4 8 --limit 100` (the wrapper now takes `OUT_DIR`
 from the environment like `TIMEOUT`), then compare.
 
+### The records without the package: `read_pf.py`
+
+```bash
+python read_pf.py ../outputs/h11_4                    # the classes by status
+python read_pf.py ../outputs/h11_4 --class 3f2a9c1b   # one class: its chart and its operators
+python read_pf.py ../outputs --check 8                # every operator against the period, degree <= 8
+```
+
+The standard library only, for readers of the published ledgers who do not install the
+package: the newest record of each class (plain or gzipped ledgers, shards included), its
+chart, its operators as dictionaries or readable strings, the fundamental period's
+coefficients from the chart, and an exact check that each operator annihilates the period
+through a total degree. `../docs/DATA.md` has the conventions.
+
 ## An overnight run: timeouts and the size cap
 
 A scan is a first pass plus passes over its tail, and the per-class `--timeout` (default
