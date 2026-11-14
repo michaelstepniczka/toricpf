@@ -46,9 +46,11 @@ What it contains:
 - Installation with pip, conda (`environment.yml`) or uv; the requirements are python-flint >= 0.8
   and numpy. CI tests the pip and uv routes on every push.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
-  h11 <= 5, one per GLSM class.
+  h11 <= 5, one per GLSM class, all 6,357 classes proven and every proven record proven again
+  from the record alone (the tables in the README).
 
-Since 1.0.0rc3 (draft): the results read without the package. Docs, scripts and tests only.
+Since 1.0.0rc3 (draft): the results read without the package, the final h11 = 1-5 results, and
+a fix in `toricpf.examples`.
 - `docs/DATA.md`: what a record holds and how to read its operators: the chart (`charges`,
   origin column first), the fundamental period's coefficients from it, theta = z d/dz with the
   z-monomials to the left in `basis_terms`, and what `status`, `filled` and `c3` say about the
@@ -57,6 +59,17 @@ Since 1.0.0rc3 (draft): the results read without the package. Docs, scripts and 
   class over plain or gzipped ledgers, the operators as dictionaries or readable strings, the
   period's coefficients, and an exact check that every operator annihilates the period through
   a total degree (`--check D`). `tests/test_read_pf.py` checks it against the package.
+- `toricpf.examples.read_polys` parsed a line of data/'s lists with `json.loads`, but the lists
+  hold Python tuples (`[(1, 0, 0, 0), ...]`), so `ks_polytopes(h11)` raised on every shipped
+  list; it now uses `ast.literal_eval`, and a test reads polys1.txt and polys2.txt. The scans
+  read the lists with their own parser and were not affected. The lists carry no `favorable=`
+  field, so `ks_polytopes` returns all of their polytopes; `data/README.md` and the docstring
+  say so and describe the files' format.
+- The notebooks re-run with their outputs. The quickstart solves the quintic again (its first
+  cell had held a leftover three-dimensional test polytope, on which the solve stopped), THIN5's
+  timings have a section of their own, and its loop over data/ skips a polytope that is not
+  favorable.
+- The README's tables from the final ledgers of the h11 = 1-5 rerun (`results_table.py`).
 
 1.0.0rc3 (11 Nov 2026): the results say which run proved each class. Scripts only; the package
 is that of 1.0.0rc2.

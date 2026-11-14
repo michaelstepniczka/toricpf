@@ -12,9 +12,10 @@ I.setup["cz"]["basis"]      # the proven generating set over C(z); also I.cz_min
 ```
 
 This is release 1.0.0 (November 2026): the code, and the Picard–Fuchs ideals of the
-favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all but a few proven
-([Results](#results)).
-<!-- 1.0.0: the counts and the chart sentence under Scans are updated from the rerun's ledgers -->
+favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all 6,357 classes proven
+([Results](#results)): 6,311 by the default run, 34 with other options, and 12 with operators
+found by a tool outside this package.
+<!-- 1.0.0: before the tag, the chart sentence under Scans and where the data are published (under Results) -->
 
 `solve` builds a chart in which z = 0 is a MUM point, seeds the GKZ box operators, and widens
 the ansatz order by order towards the dimensions Theorem "cz" predicts (C(h,2) operators of
