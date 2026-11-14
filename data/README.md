@@ -4,27 +4,25 @@ The Kreuzer–Skarke polytopes, one file per h¹¹: `polys1.txt`, `polys2.txt`, 
 polytopes whose Calabi–Yau hypersurface has that h¹¹, with the polytope read in the N lattice (the
 fan polytope, as CYTools' `fetch_polytopes(h11=h, lattice="N")` returns it).
 
-Each polytope is a header line followed by its vertices, one per line:
+Each line is one polytope, the list of its vertices:
 
 ```
-# h11=2 h21=86 vertices=5 points=7 favorable=True index=1
-1 0 0 0
--1 -2 -2 -2
-0 1 0 0
-0 0 1 0
-0 0 0 1
-# h11=2 h21=... index=2
-...
+[(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (-9, -6, -1, -1)]
 ```
 
-Every header field is optional and kept as given; `favorable=False` marks a polytope that `solve`
-cannot use. A line holding a whole point list, `[[1, 0, 0, 0], [0, 1, 0, 0], ...]`, also counts as
-one polytope.
+`read_polys` also reads polytopes written as a header line followed by one vertex per line,
+`# h11=2 h21=86 favorable=True index=1` and then `1 0 0 0`, ... (every header field optional and
+kept as given), and point lists in JSON, `[[1, 0, 0, 0], ...]`.
+
+The lists do not say which polytopes are favorable. `ks_polytopes(h)` drops only those a header
+marks `favorable=False`, so for these files it returns every polytope, and `solve` raises
+`ValueError` on one that is not favorable (CYTools' `Polytope(v).is_favorable(lattice="N")` tells
+in advance). The scans (`scripts/glsm_classes.py`) ask CYTools and keep the favorable ones.
 
 Reading them (from the repository root, `examples/`, or with `data_dir=`):
 
 ```python
 from toricpf.examples import ks_polytopes, read_polys
-polys = ks_polytopes(2)                    # the favorable polytopes of polys2.txt, as dicts
+polys = ks_polytopes(2)                    # the polytopes of polys2.txt, as dicts
 toricpf.solve(points=polys[0]["vertices"])  # needs CYTools
 ```

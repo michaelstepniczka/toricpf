@@ -32,7 +32,7 @@ ks_polytopes(h11) reads data/polys{h11}.txt (format in data/README.md).
 
     python -m toricpf.examples "P2 x F2"        # simplicial_test on one or more models
 """
-import json
+import ast
 import sys
 import time
 from pathlib import Path
@@ -381,7 +381,8 @@ def read_polys(path):
     """Yield one dict per polytope of a polysN.txt file: the fields of its header line and
     "vertices", a list of integer 4-vectors.  The format (data/README.md): a line
     "# key=value ..." starts a polytope and is followed by one vertex per line.  A line that
-    holds a whole point list, [[1, 0, 0, 0], ...], is read as a polytope too.  The header
+    holds a whole point list, [(1, 0, 0, 0), ...] as in data/'s lists, or [[1, 0, 0, 0], ...],
+    is read as a polytope too.  The header
     fields vertices= and points= (counts) become n_vertices and n_points."""
     meta, verts = None, []
 
@@ -403,7 +404,7 @@ def read_polys(path):
                 if meta is not None:
                     yield record()
                     meta = None
-                yield {"index": i + 1, "vertices": [[int(x) for x in v] for v in json.loads(s)]}
+                yield {"index": i + 1, "vertices": [[int(x) for x in v] for v in ast.literal_eval(s)]}
             else:
                 if meta is None:
                     meta, verts = {}, []
@@ -413,9 +414,11 @@ def read_polys(path):
 
 
 def ks_polytopes(h11, data_dir=None, favorable_only=True):
-    """The polytopes of polys{h11}.txt (see read_polys), without the non-favorable ones unless
-    favorable_only=False: solve() needs a favorable polytope.  data_dir defaults to the first
-    of ./data, ../data and the repository's data/ that holds the file."""
+    """The polytopes of polys{h11}.txt (see read_polys), without those a header marks
+    favorable=False unless favorable_only=False.  data/'s lists carry no such mark, so for them
+    every polytope comes back, and solve() raises ValueError on one that is not favorable
+    (CYTools' Polytope(v).is_favorable(lattice="N") tells in advance).  data_dir defaults to the
+    first of ./data, ../data and the repository's data/ that holds the file."""
     name = f"polys{h11}.txt"
     dirs = ([Path(data_dir)] if data_dir is not None else
             [Path.cwd() / "data", Path.cwd().parent / "data",

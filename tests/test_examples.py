@@ -310,6 +310,15 @@ def test_simplicial_p2_x_f2_graver_closes():
     assert K.rank_certificate()["complete"]
 
 
+def test_shipped_lists_parse():
+    """data/'s lists hold one polytope per line, a list of vertex tuples (13 Nov: the package's
+    reader took only JSON lists, so ks_polytopes failed on them)."""
+    for n, count in ((1, 5), (2, 36)):
+        polys = ks_polytopes(n, favorable_only=False)
+        assert len(polys) == count and all(len(v) == 4 for p in polys for v in p["vertices"])
+    assert ks_polytopes(2)[0]["vertices"][-1] == [-9, -6, -1, -1]
+
+
 def test_read_polys_formats(tmp_path):
     f = tmp_path / "polys1.txt"
     f.write_text("# h11=1 h21=101 vertices=5 points=6 favorable=True index=1\n"
