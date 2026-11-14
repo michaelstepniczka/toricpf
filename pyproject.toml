@@ -23,7 +23,7 @@ dependencies = ["python-flint>=0.8", "numpy>=1.24"]   # python-flint 0.8.0 is th
 
 [project.optional-dependencies]
 cytools = ["cytools>=1.4"]                # polytopes in (solve(points=...)); brings its own dependencies
-normaliz = ["pynormaliz>=2.21"]           # the multimodular backend's region geometry; Linux/macOS wheels
+normaliz = ["pynormaliz>=2.21"]           # another region geometry (default: Fourier-Motzkin); Linux/macOS wheels
 display = ["sympy>=1.12"]                 # factored printing of operators
 test = ["pytest>=8", "pytest-timeout", "nbmake"]
 all = ["toricpf[cytools,normaliz,display]"]

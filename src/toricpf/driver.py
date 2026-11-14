@@ -733,8 +733,9 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         would exceed the cap ends the ladder (later rungs only grow); the run is then NOT
         proven with I.setup["cz"]["capped"] = {rung, order, unknowns, max_unknowns}, and
         can be rerun with a larger cap (and fewer parallel workers).  At h = 4 the default
-        allows 800 monomials at order 2 and 342 at order 3; nothing run so far has come
-        within a factor of five of it;
+        allows 800 monomials at order 2 and 342 at order 3.  In the release's h11 = 1-5 run it
+        stopped 45 of the 6,357 classes (1 at h11 = 4, 44 at h11 = 5), which other options or
+        tools then closed;
       * goal="basis" (default): the ladder ends when the filtration is filled (Corollary
         'cz': C(h,2) operators of order 2 and c_3 of order 3 -- the presentation), and the
         rank bound of Theorem 'rank' is recorded as a second proof; the rung at which the
@@ -991,7 +992,8 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     (h11 = 7, 22 known operators of z-degree up to 15) was 477 s, almost all of it
     certificates.
 
-    checkpoint (r3.11.37, draft; default None): a callable, called after every rung of the
+    checkpoint (r3.11.37; default None here, while generate_pf.py passes one by default since
+    r3.11.79, --partial-records): a callable, called after every rung of the
     ladder (and after the order-3 search on the last rung) that changed the found operators
     or proved the ideal, with a dict: "rung", "route" (None, "rank" or "filtration"; None
     while known operators in the basis lack their certificates -- r3.11.76 -- whose number is
@@ -1022,7 +1024,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     handover_unknowns=0 stops every class with c3 > 0 as soon as order 2 is complete.
     generate_pf.py --handover MODULE:FUNCTION passes a hook by name (r3.11.37 and r3.11.79
     built two in: the triage of a box route and the order-3 route for the Fermat type; since
-    the split they live with those routes).
+    the split they live with those routes, in the development package).
     """
     if isinstance(backend_options.get("confirm"), bool):        # solve(confirm=) before the release
         raise TypeError("confirm= is the backend's ('product' or 'canonical'); the rank "
@@ -1384,7 +1386,7 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
     ck_seen = [None]
 
     def ckpt(name):
-        """r3.11.37 (draft): checkpoint(state) after a rung that changed the found operators or
+        """r3.11.37: checkpoint(state) after a rung that changed the found operators or
         the route (see the docstring).  r3.11.76: no route is
         stated while the basis holds known operators without a certificate (known_certify=
         "proof" certifies them only after the ladder) or with a failed one."""

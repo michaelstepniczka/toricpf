@@ -175,9 +175,9 @@ def _maxrss_mb() -> float | None:
     return round(m / 2 ** 20 if sys.platform == "darwin" else m / 2 ** 10, 1)
 
 
-# --partial-records (r3.11.37, draft).  A class killed at its timeout, or whose worker died, or
-# whose solve raised, used to keep nothing of what it found: its record said how far it got
-# (the progress log) but held no operator, so no later method could start
+# --partial-records (r3.11.37; the default since r3.11.79).  A class killed at its timeout, or
+# whose worker died, or whose solve raised, used to keep nothing of what it found: its record
+# said how far it got (the progress log) but held no operator, so no later method could start
 # from it (68b8e11e407d, h11 = 7: 15 of 21 order-2 operators lost at the timeout), and a proof
 # the rank bound gave before the fill was lost with it (03744fab5620, h11 = 6, crashed after
 # its proof).  With the flag the worker passes solve(checkpoint=...) a writer: after every rung
@@ -900,8 +900,9 @@ def main():
                          "proof when it closes earlier; 'proof' stops at the first proof")
     ap.add_argument("--lattice", default=None, metavar="SPEC",
                     help="solve(lattice_powers=...): comma list base:k, e.g. "
-                         "'markov:2,graver:2,graver:3' (the default; every h11 = 4 class closes "
-                         "within graver:3) or 'markov:2,graver:2'; 'none' for no lattice rungs")
+                         "'markov:2,graver:2,graver:3' (the default; the bases of the h11 = 4 "
+                         "classes proven by October lie within graver:3) or 'markov:2,graver:2'; "
+                         "'none' for no lattice rungs")
     ap.add_argument("--lattice-max", type=int, default=None,
                     help="solve(lattice_max=N): largest lattice rung tried (default 1000 monomials)")
     ap.add_argument("--lattice-step", type=int, default=None,

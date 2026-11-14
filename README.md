@@ -53,7 +53,8 @@ The requirements are **python-flint ≥ 0.8** (0.8 is the newest on conda-forge)
 `environment.yml` installs python-flint 0.9.0 from PyPI, the version the published results ran
 with. The
 extras are `cytools` (polytopes in; it brings its own dependencies), `normaliz` (PyNormaliz,
-for the multimodular backend), `display` (sympy, factored printing) and `test`.
+an alternative to the built-in Fourier–Motzkin for the certificates' region geometry),
+`display` (sympy, factored printing) and `test`.
 
 toricpf computes Graver sets itself. For Markov bases it uses 4ti2's `markov` program, but only a
 copy installed in the environment toricpf runs in (`environment.yml` installs conda-forge's);
@@ -151,8 +152,8 @@ targeted searches, for the few classes whose missing operator lies beyond the la
 The proof does not depend on which run found the operators: it is their certificates and the
 counts of Theorem "cz", and `scripts/verify_records.py` proves every proven record again from
 the record alone. The second table is the default run by itself: the same options for every
-class, with one time limit and a longer one for the classes that ran out of time, so its counts
-and times describe the defaults.
+class, with one time limit (and a longer one for classes retried after a timeout, in the
+column "longer limit"), so its counts and times describe the defaults.
 
 The ledgers (one JSON record per class: the class, its polytopes, the chart, the proven basis
 with exact coefficients, the route of the proof, timings, the code version) and the tables made
@@ -205,9 +206,10 @@ everything built afterwards, `solve()` included. See [docs/multimodular.md](docs
 src/toricpf/   the package; src/toricpf/README.md says what each file does
 examples/      quickstart.ipynb, examples.ipynb, analysis.ipynb
 data/          polys1.txt, polys2.txt, ...: Kreuzer-Skarke polytopes by h11 (data/README.md)
-scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.md), single
-               classes and benchmarks, compare_mathematica.py (operators from another program
-               against toricpf's answer)
+scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.md), the ledger
+               tools, single classes and benchmarks, read_pf.py (the records without the
+               package), compare_mathematica.py (operators from another program against
+               toricpf's answer)
 tests/         pytest; the slow tests need --runslow
 docs/          guide.md, multimodular.md, outputs.md (the scans' records and tables),
                DATA.md (reading the records, with or without the package), options.md (the
@@ -231,6 +233,15 @@ repository when it is ready. The docstrings and docs cite their statements by na
   integration test), and the reader for `data/`.
 * `tests/test_multimodular.py`: the multimodular backend against the existing path, setting by
   setting, and PyNormaliz against the built-in polyhedral code (skipped without PyNormaliz).
+* The ladder and its options: `test_ladder.py` (the rungs as monomial sets),
+  `test_proof_routes.py`, `test_novelty_first.py`, `test_graver_whole.py`,
+  `test_mixed_ansatz.py`, `test_targeted_sets.py`, `test_handover.py`, `test_checkpoint.py`;
+  the MUM charts: `test_chart_search.py`, `test_chart_hop.py`.
+* The proofs: `test_coset_geometry.py` (the certificate's cosets against brute force),
+  `test_safeguards.py`, `test_linalg.py`.
+* `test_analysis.py` (`toricpf.analysis` against published results); `test_scripts.py` and
+  `test_read_pf.py` (the scripts on records); `test_register.py` (`docs/options.md` names every
+  option).
 
 CI runs the fast tests on every push (Linux, Python 3.10, 3.12 and 3.14; once more with every
 extra, once with the oldest python-flint allowed, 0.8.0, and once installed with uv), and the

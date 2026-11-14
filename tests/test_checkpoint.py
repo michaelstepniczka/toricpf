@@ -1,5 +1,5 @@
-"""solve(checkpoint=...) (r3.11.37, draft): the state after the rungs that changed the found
-operators, for generate_pf.py --partial-records."""
+"""solve(checkpoint=...) (r3.11.37): the state after the rungs that changed the found operators,
+for generate_pf.py --partial-records (on by default since r3.11.79)."""
 from toricpf.driver import solve
 
 TQ = [[-2] + [1 if j // 2 == a else 0 for j in range(8)] for a in range(4)]

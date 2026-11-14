@@ -2,14 +2,14 @@
 
 ```bash
 cd scripts
-./generate_pf 1 5 8                          # h11 = 1..5 on 8 processes
-./generate_pf 4                              # h11 = 4 on CORES processes (set at the top of generate_pf)
-./generate_pf 4 4 8 --retry short --box-max 10    # the short classes again, wider boxes
-./generate_pf 5 5 8                          # h11 = 5: lattice rungs up to graver^3, lazy certification
-./generate_pf 5 5 8 --ladder cost            # the same families as a priority queue (toric part first)
+./generate_pf.sh 1 5 8                          # h11 = 1..5 on 8 processes
+./generate_pf.sh 4                              # h11 = 4 on CORES processes (set at the top of generate_pf.sh)
+./generate_pf.sh 4 4 8 --retry short --box-max 10    # the short classes again, wider boxes
+./generate_pf.sh 5 5 8                          # h11 = 5: lattice rungs up to graver^3, lazy certification
+./generate_pf.sh 5 5 8 --ladder cost            # the same families as a priority queue (toric part first)
 ```
 
-`generate_pf n [m] [c] [--option ...]`: `n` the smallest h11, `m` the largest (default `n`),
+`generate_pf.sh n [m] [c] [--option ...]`: `n` the smallest h11, `m` the largest (default `n`),
 `c` the number of parallel processes (default `CORES` at the top of the script, with the other
 settings: timeout, conda environment, data and output folders); everything from the first
 `--option` on is handed to `generate_pf.py` (`python generate_pf.py --help` lists them, and
@@ -17,10 +17,11 @@ the section "Options" below). It changes into this folder itself, so it also wor
 elsewhere or through a symlink on your PATH. Everything it prints is also logged to
 `../outputs/logs/`. Stop it at any time — Ctrl-C, `kill`, closing the terminal — and run the
 same command again: finished work is never redone. For a long run that should outlive the
-terminal, `nohup ./generate_pf 1 6 8 > /dev/null 2>&1 &` (or tmux/screen).
+terminal, `nohup ./generate_pf.sh 1 6 8 < /dev/null > /dev/null 2>&1 &` (or tmux/screen; without
+`< /dev/null` macOS stops a background job that reads the terminal).
 
 `TIMEOUT`, `OUT_DIR`, `GENERATE_ARGS`, `HIDE_4TI2` and `KEEP_AWAKE` can also be set for one run
-without editing the script: `HIDE_4TI2=1 ./generate_pf 4`, `TIMEOUT=7200 ./generate_pf 4 4 8 --retry`
+without editing the script: `HIDE_4TI2=1 ./generate_pf.sh 4`, `TIMEOUT=7200 ./generate_pf.sh 4 4 8 --retry`
 (`GENERATE_ARGS="--retry"` does the same).
 
 Which options belong to the default pipeline and which are alternatives, experimental, research
@@ -45,24 +46,22 @@ with or without commas), one polytope per line or all of them in one list. Witho
 
 ## Where these files go
 
-`scripts/` and `outputs/` sit at the top of the repository, beside the package and a `data/`
-folder with the Kreuzer–Skarke lists:
+`scripts/` and `outputs/` sit at the top of the repository, beside the package and `data/`:
 
 ```
 toricpf/                  the repository
-  src/toricpf/            the package, its modules called whatever you like
+  src/toricpf/            the package
   data/                   polys1.txt, ..., polys7.txt, the Kreuzer-Skarke lists (their format
                           in data/README.md)
-  scripts/                this folder: generate_pf, glsm_classes.py, generate_pf.py,
-                          pf_outputs.py, _common.py, README.md
-  outputs/                README.md and .gitignore; the scripts add h11_1/, h11_2/, ..., logs/
+  scripts/                this folder
+  outputs/                made by the scans: h11_1/, h11_2/, ..., logs/, scan_report.md
+                          (git ignores it, and any outputs_*/ beside it)
 ```
 
 Paths are resolved from this folder — `../data` and `../outputs`, changed with `DATA_DIR` and
-`OUT_DIR` at the top of `generate_pf`. The Picard–Fuchs code is the package `toricpf`
-(installed, or found in `../src`).
-`outputs/.gitignore` keeps the lock and temporary files out of git; to keep all generated
-results out of it, replace its lines by `*`, `!README.md` and `!.gitignore`.
+`OUT_DIR` at the top of `generate_pf.sh` (`OUT_DIR=...` for one run; `--data` and `--out` for the
+Python steps). The Picard–Fuchs code is the package `toricpf`: the scripts import the one in
+`../src` first, so that a checkout's scripts run its own code, else the installed one.
 
 ## One GLSM, many polytopes
 
@@ -100,18 +99,21 @@ lattice powers (degree 2 in the Markov monomials, then degrees 2 and 3 in the Gr
 monomials, truncated by total degree and escalating one degree at a time;
 `--lattice markov:2,graver:2,graver:3` is the default since r3.6, `--lattice graver:4` goes
 further, `--lattice none` turns them off), then boxes |a| ≤ 1, …, `--box-max` — **opt-in,
-default 0**. The lattice rungs are the conjecture that has closed every class so far: all
-1176 of h11 = 4 within the Graver cube, 1173 of them within the square (the h11 = 4 model of
-the development note needs Graver² ≤ 8: 128 monomials against 496 for the box it would
-otherwise need; `e693b3088fdb` needs Graver³ ≤ 7: 305 monomials against 417 for box 7). The
+default 0**. The lattice rungs rest on Conjecture "graver": the 1176 h11 = 4 classes proven by
+the end of October all lie within the Graver cube, 1173 of them within the square (the h11 = 4
+model of the development note needs Graver² ≤ 8: 128 monomials against 496 for the box it would
+otherwise need; `e693b3088fdb` needs Graver³ ≤ 7: 305 monomials against 417 for box 7). In the
+release's run the default ladder closed every h11 = 1-5 class but 46 (1 at h11 = 4, 45 at
+h11 = 5; 45 of them stopped at the size cap, one at the time limit): see the end of the next
+section. The
 boxes are what makes the ladder complete in principle, at a cost cubic in C(D+h, h). A class
 whose lattice ladder runs out is recorded `not proven`, and a second pass over just those
 classes is cheap to set up:
 
 ```bash
-./generate_pf 1 5 8                                              # everything, lattice rungs
-GENERATE_ARGS="--retry unproven --lattice graver:4" ./generate_pf 1 5 8   # a higher power first
-GENERATE_ARGS="--retry unproven --box-max 6" ./generate_pf 1 5 8   # then boxes, the complete fallback
+./generate_pf.sh 1 5 8                                              # everything, lattice rungs
+GENERATE_ARGS="--retry unproven --lattice graver:4" ./generate_pf.sh 1 5 8   # a higher power first
+GENERATE_ARGS="--retry unproven --box-max 6" ./generate_pf.sh 1 5 8   # then boxes, the complete fallback
 ```
 
 Thin supports are the other reason a ladder can run out (the h11 = 2 polytope with points
@@ -184,10 +186,12 @@ box and not in the Graver square — `|a| <= 3` for `c57f67d59c3e` and `1695ab87
   another seed is the remedy; a class short under two seeds has no basis in the ladder's
   monomials. `--certify all` is the old behaviour.
 
-For the h11 = 5 first pass the recommended call is plain `./generate_pf 5 5 8` (lattice rungs
-up to graver³, lazy certification, no boxes, no escalation), then
-`--retry unproven --lattice graver:4` and `--retry unproven --box-max 10` with a long
-`TIMEOUT` on few workers for whatever is left.
+The release's h11 = 1-5 run: the default options on every class, one process per class
+(`--max-tasks 1`) and a 7200 s limit; then, on the 46 classes left open,
+`--ladder cost --box-max 4 --graver-source 4ti2 --max-unknowns 20000` (33 closed) and the cost
+ladder with boxes to 4 in census chart 0 (one more, `d6b216317368`); the last 12 have operators
+found by the development package's tools. Each record says which run made it (`options`,
+`environment`), and the results table in the top README counts them.
 
 ### Benchmarking the ladder: `bench_ladder.py`
 
@@ -282,9 +286,8 @@ presentation, and with a different answer (listed: those need looking at), and t
 of both runs. When some charts differ (`--mum-chart census` against the scan, say), the time of the
 classes proven in both is split by chart, total and ladder seconds: the same-chart classes run
 the same computation twice, so their ratio is the load between the runs, and the other group
-is read against it. To test r3.6 against the r3.5 ledger: rerun a sample into a fresh folder,
-`OUT_DIR=../outputs_r36 ./generate_pf 4 4 8 --limit 100` (the wrapper now takes `OUT_DIR`
-from the environment like `TIMEOUT`), then compare.
+is read against it. To test a new revision against a ledger: rerun a sample into a fresh
+folder, `OUT_DIR=../outputs_new ./generate_pf.sh 4 4 8 --limit 100`, then compare.
 
 ### The records without the package: `read_pf.py`
 
@@ -309,9 +312,9 @@ need. The classes it cuts off are recorded `timeout` and nothing is lost — rer
 with a long limit and fewer workers, so that the long ones do not compete for memory:
 
 ```bash
-nohup ./generate_pf 1 4 8 > /dev/null 2>&1 &                          # first pass, h11 = 1..4
-TIMEOUT=14400 GENERATE_ARGS="--retry timeout" ./generate_pf 1 4 2    # the tail, 4 h each, 2 workers
-GENERATE_ARGS="--retry unproven --max-unknowns 40000" ./generate_pf 1 4 1   # classes that hit the cap
+nohup ./generate_pf.sh 1 4 8 < /dev/null > /dev/null 2>&1 &              # first pass, h11 = 1..4
+TIMEOUT=14400 GENERATE_ARGS="--retry timeout" ./generate_pf.sh 1 4 2    # the tail, 4 h each, 2 workers
+GENERATE_ARGS="--retry unproven --max-unknowns 40000" ./generate_pf.sh 1 4 1   # classes that hit the cap
 ```
 
 (`TIMEOUT=0` is no limit at all; prefer a large number, since a class that never finishes then
@@ -352,8 +355,8 @@ C(z) (the Macaulay diagnostic, free). To exhibit them afterwards, rerun just tho
 with the default goal, or with wider boxes:
 
 ```bash
-GENERATE_ARGS="--retry short" ./generate_pf 4 4 8                       # the lattice rungs
-GENERATE_ARGS="--retry short --fill-box 8" ./generate_pf 4 4 8          # boxes
+GENERATE_ARGS="--retry short" ./generate_pf.sh 4 4 8                       # the lattice rungs
+GENERATE_ARGS="--retry short --fill-box 8" ./generate_pf.sh 4 4 8          # boxes
 ```
 * `python generate_pf.py 6 --shard 0/3 --cores 16` on three machines (shards 0, 1, 2) splits
   one h11; each writes its own `records.shard-i-of-3.jsonl`. Put them in one `h11_6/` folder
@@ -372,8 +375,8 @@ Graver-square conjecture is that no proven class needs a box; where the rank rou
 earlier; the **ladder** by family — rungs run, their time, how many changed the dimensions
 (records carry the dims after each rung since revision 3.5) and how many closed a class, the
 time spent on rungs that changed nothing, how often the escalation ran or was skipped; `c_3` by value and **against `c_3(kappa)`** (CYTools' intersection numbers, recorded
-as `c3_kappa` when the class came from a polytope: `c_3 ≤ c_3(kappa)` is a theorem, equality the
-observation so far, a violation a bug); `seeds_needed` and `capped` classes; the distribution
+as `c3_kappa` when the class came from a polytope: `c_3 ≤ c_3(kappa)` is a theorem, a strict
+inequality allowed and listed, a violation a bug); `seeds_needed` and `capped` classes; the distribution
 of basis sizes and largest z-degrees; worker time, median, 90th percentile and the slowest
 classes; when the latest records come from more than one code version (records carry the
 commit and a hash of the source files since r3.7), a table by version — classes, timeouts,
@@ -407,18 +410,19 @@ are and writes them for Macaulay2 and Mathematica.
 `--lattice-growth r`, `--graver-order degree|anticanonical`, `--certify basis|all`,
 `--cz-seed s`, `--last-resort auto|always|never`, `--limit K` (the K smallest classes: a smoke test),
 `--order large` (largest first), `--max-tasks` (classes per worker before it is replaced),
-`--method modular`, `--rows series`, `--geometry auto|normaliz|both` (fm is the default since r3.11.77), `--goal basis|proof`, `--lattice SPEC`, `--lattice-max N`, `--lattice-step s`, `--max-unknowns N`, `--box-max`, `--k-max`,
+`--method modular`, `--rows series`, `--geometry fm|auto|normaliz|both` (fm, the default since r3.11.77), `--goal basis|proof`, `--lattice SPEC`, `--lattice-max N`, `--lattice-step s`, `--max-unknowns N`, `--box-max`, `--k-max`,
 `--macaulay off|diagnostic|rational`, `--fill-box D`, `--chart auto|mum|dense`, `--shard i/N`, and
 `--classes FILE` for classes given by charge matrices (`"kind": "charges"`, with `charges`,
-`mori_rays`, `negative`) — complete intersections, for instance.
+`mori_rays`, `negative`) — complete intersections, for instance. The rest (the MUM chart, the
+chart hop, the Graver sources, novelty-first, partial records, the hand-over hook, ...):
+`python generate_pf.py --help` and `../docs/options.md`.
 
 ## Assumptions
 
-* The Picard–Fuchs code is the package `toricpf` (installed, or in `../src`), whatever it calls
-  its modules: the scripts take the module that defines `PFIdeal`, the one that defines
-  `solve()` and the one that defines `certify_fast` (the multimodular path; without it they use
-  exact null spaces and say so). `export TORICPF_MODULES="pkg.a,pkg.b,pkg.c"` names the three
-  modules explicitly.
+* The Picard–Fuchs code is the package `toricpf` (in `../src`, or installed): the scripts take
+  the module that defines `PFIdeal`, the one that defines `solve()` and the one that defines
+  `certify_fast` (the multimodular path; without it they use exact null spaces and say so).
+  `export TORICPF_MODULES="pkg.a,pkg.b,pkg.c"` names the three modules explicitly.
 * CYTools for the polytopes (favorability, points, normal form, triangulation).
 * macOS: the script is plain bash 3.2; it keeps the Mac awake (`caffeinate -i`) while it
   runs and keeps BLAS/OpenMP single-threaded (the parallelism is one process per core).

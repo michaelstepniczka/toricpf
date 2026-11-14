@@ -14,9 +14,9 @@ A record that says "proven" is flagged (_common.proof_problems, with the soft ch
 - carries no proof (1.0.0rc1): proven not true, no operators or no charges, charges or
   operators of another h11, a route other than "filtration" or "rank", a filtration that is not
   filled, a rank route without the bound 2h+2.
-Every proven line of every *.jsonl is checked -- the ledgers, their shards, run_tail.py's
-out-dirs and their copies of the inputs alike -- not only the current record of each class, so a
-flag can fall on a record a later one superseded.  A coset missing from a Normaliz coset list
+Every proven line of every *.jsonl is checked -- the ledgers, their shards, the out-dirs of
+the development package's run_tail.py and their copies of the inputs alike -- not only the
+current record of each class, so a flag can fall on a record a later one superseded.  A coset missing from a Normaliz coset list
 leaves no trace in a record; scripts/verify_records.py is for that.
 
 Not flagged but listed: the records proven from a checkpoint after a timeout or a crash.  Their

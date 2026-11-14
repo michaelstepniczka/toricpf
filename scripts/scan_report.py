@@ -14,7 +14,8 @@ generate_pf.py writes) and reports, per h11 and in total, what one wants to know
     monomials suffices: by family (Mori, Markov, Graver, markov^2, graver^2, box, last resort)
     and by exact rung; and where the rank route closed earlier than the filtration;
   * c_3 by value, and c_3 against c_3(kappa) from CYTools' intersection numbers: equal /
-    smaller (allowed by the theorem, not seen so far) / LARGER (a bug or a wrong chart);
+    smaller (allowed by the theorem, and it occurs: such classes are listed) / LARGER (a bug or
+    a wrong chart);
   * GKZ seeds the proof could not drop (`seeds_needed`; expected none) and classes whose
     ladder hit the size cap (`capped`: rerun with --retry unproven --max-unknowns N);
   * the ladder: per rung family, how many rungs ran, their time, how many changed the

@@ -281,7 +281,7 @@ class MMConfig:
                  with identity rows, the null space of a box continues the last one of the
                  same order -- its kept rows are carried over, rescaled to the new box and
                  extended to the new columns, newly gauged columns get a unit row -- instead
-                 of starting from nothing (_incremental_kernel; DESIGN_INCREMENTAL.md).
+                 of starting from nothing (_incremental_kernel; the design is in the multimodular note).
                  incremental=False: every null space from nothing, as before r3.10f.  The
                  state kept between boxes raises the peak memory of a null space of up to
                  about 11600 columns to 2 d^2 words (about 2 GB at the default incremental_mb)
@@ -1119,7 +1119,7 @@ class _ReplayTracker(_Tracker):
     The kept rows themselves are not stored; each keeps two witnesses (a column and its
     entry), against which _continue checks the factor Lambda it computes when the row is
     re-normalised for a larger box (an identity row of the larger box is the old row times
-    one factor: DESIGN_INCREMENTAL.md, section 3)."""
+    one factor: the multimodular note, incremental elimination)."""
 
     def __init__(self, d, p, step=512, seed=0):
         super().__init__(d, p, step, seed)
@@ -2577,7 +2577,7 @@ def _incremental_kernel(I, cols, nf=False):
     exactly (lattice membership).  There its row, on the old columns, is the old row times
     Lambda(N) = C_old(N) / C_new(N): the old region's terms are terms of the new one, so the
     normalisation only widens, and Lambda is a product of linear factors
-    (DESIGN_INCREMENTAL.md, section 3), checked at two witness entries of every row.  Rows
+    (the multimodular note, incremental elimination), checked at two witness entries of every row.  Rows
     scaled by nonzero scalars span the same space, so the carried echelon form, extended by
     the rows' new entries divided by Lambda, is that of identity rows of the new box.  A
     unit row imposes x_c = 0, which a fresh search imposes by leaving the gauged column c
@@ -2863,7 +2863,7 @@ def _region_norm(region):
 
 def _lambda(N, old, new, lcols, p):
     """C_old(N) / C_new(N) mod p: the factor of every old term's entry when a row normalised
-    by old = (tmax, smin) is normalised by new instead (DESIGN_INCREMENTAL.md 3(a)); None if
+    by old = (tmax, smin) is normalised by new instead (the multimodular note); None if
     the normalisation narrowed (no polynomial then; a carried row cannot have that)."""
     (to, so), (tn, sn) = old, new
     if to.keys() != tn.keys() or so.keys() != sn.keys():

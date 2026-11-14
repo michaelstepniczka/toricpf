@@ -34,9 +34,12 @@ A record holds the class (`glsm_id`, canonical `glsm`, the `polytopes` with thei
 `representative`), the outcome (`status`: proven, not proven, error, timeout, crashed; `route`,
 `rank_bound`, `c3`), the basis over C(z) (`basis` readable, `basis_terms` exact), the chart
 the operators are written in (`charges`, `negative`, `mori_coords`, and `chart_choice` when the
-chart is not the census's chart 0), timings (`setup_seconds`, `ladder_seconds`, `ladder` per rung),
-versions (`environment`) and the options used (`options` as given, `params` with solve's
-defaults resolved).
+chart is not the census's chart 0), timings (`seconds`, `setup_seconds`, `ladder_seconds`,
+`ladder` per rung), memory (`peak_rss_mb`, the worker's peak, with `peak_rss` "exact" when it is
+the class's own), versions (`environment`) and the options used (`options` as given, `params`
+with solve's defaults resolved). A class that stopped early also has `progress` (the last rung
+it finished, from its progress log) and `partial` (the operators found before it stopped, from
+its checkpoint).
 
 Since 1.0.0rc1:
 

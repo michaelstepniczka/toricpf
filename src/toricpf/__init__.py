@@ -8,7 +8,7 @@ maximal unipotent monodromy, reconstructed from the fundamental period, with pro
 Modules (see README.md in this folder)
     toricpf.ideal         operators, ideals, the search, certificates, charts, GKZ, CYTools glue
     toricpf.driver        solve(): the ladder, the proofs, the record
-    toricpf.multimodular  the multimodular backend: solve(..., method="multimodular")
+    toricpf.multimodular  the multimodular backend, which solve() uses by default
     toricpf.export        operators to Macaulay2 (Dmodules) and Mathematica (HolonomicFunctions)
     toricpf.analysis      after the proof (a provisional API): another basis (CYTools'), Yukawa
                           couplings, the discriminant locus, the genus-0 Gopakumar-Vafa

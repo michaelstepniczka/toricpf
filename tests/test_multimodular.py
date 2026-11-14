@@ -1,5 +1,5 @@
-"""The multimodular backend against the existing paths (formerly test_multimodular.py, whose
-lines all had to say SAME).
+"""The multimodular backend against the existing paths (formerly a script whose lines all had to
+say SAME).
 
 1. the three paths (modular, multimodular series rows, identity rows) give the same generators
 2. the settings (prime sizes, workers, reconstruction batches, threads, the mm3 sizes at their

@@ -45,12 +45,14 @@ stored operators).
   rows and certificates share one cache of coset geometry. `solve(..., grow=True)` (the
   default in `toricpf.driver` 2026.10.21.4) reaches the Graver rung in steps that double
   the monomial set, ordered by anticanonical degree, and stops at the first that closes.
-  Measured and dropped: numpy rows (identical but slower — the rows are sparse and FLINT
-  wants Python ints) and reusing a smaller box's rows in a larger one (not valid in
-  general). `tests/test_multimodular.py` compares PyNormaliz with the built-in Fourier–Motzkin on
+  Measured and dropped then: numpy rows (identical but slower on those rows — they came back
+  in r3.8c for large batches of points, where they are faster, and are the default,
+  `numpy_rows`) and reusing a smaller box's rows in a larger one (not valid in general).
+  `tests/test_multimodular.py` compares PyNormaliz with the built-in Fourier–Motzkin on
   THIN5's regions, for your machine.
-* **mm5 — PyNormaliz geometry:** with PyNormaliz installed, the regions' cosets (used by the
-  identity rows and the certificates) come from Normaliz: on THIN5's Graver box it agreed on
+* **mm5 — PyNormaliz geometry** (an alternative since r3.11.77): with `set_geometry("normaliz")`,
+  or `"auto"` with PyNormaliz installed, the regions' cosets (used by the identity rows and
+  the certificates) come from Normaliz: on THIN5's Graver box it agreed on
   all 606 regions and took 0.07 s against 0.88 s, staying flat as the number of free
   coordinates grows. `mm.set_geometry("auto" | "normaliz" | "fm" | "both")` (`"auto"`:
   Normaliz if PyNormaliz imports; the default until r3.11.76, `"fm"` since r3.11.77, as fast on
@@ -61,7 +63,8 @@ stored operators).
   answers are checked for consistency, and "no lattice points" is confirmed by
   Fourier–Motzkin (a wrongly empty region would pass any operator). The mode reaches
   `certify_fast`'s worker processes. `mm.GEO_STATS` counts the calls.
-* **mm6 — faster Fourier–Motzkin:** the fallback works on integer rows, finds the recession
+* **mm6 — faster Fourier–Motzkin:** the default geometry (the fallback when mm6 was written)
+  works on integer rows, finds the recession
   span from implicit equalities (a few feasibility tests instead of every (k−1)-subset of the
   rows) and the cosets by project-and-lift instead of scanning a box, with Chernikov's rule
   keeping the eliminations small. Same cosets on 2,375 regions and the same certificates

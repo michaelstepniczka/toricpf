@@ -49,8 +49,8 @@ What it contains:
   h11 <= 5, one per GLSM class, all 6,357 classes proven and every proven record proven again
   from the record alone (the tables in the README).
 
-Since 1.0.0rc3 (draft): the results read without the package, the final h11 = 1-5 results, and
-a fix in `toricpf.examples`.
+Since 1.0.0rc3 (draft): the results read without the package, the final h11 = 1-5 results, a
+fix in `toricpf.examples`, and the text brought up to date with the code.
 - `docs/DATA.md`: what a record holds and how to read its operators: the chart (`charges`,
   origin column first), the fundamental period's coefficients from it, theta = z d/dz with the
   z-monomials to the left in `basis_terms`, and what `status`, `filled` and `c3` say about the
@@ -70,6 +70,23 @@ a fix in `toricpf.examples`.
   timings have a section of their own, and its loop over data/ skips a polytope that is not
   favorable.
 - The README's tables from the final ledgers of the h11 = 1-5 rerun (`results_table.py`).
+- The docs, docstrings and comments checked against the code: the certificates' region geometry
+  is Fourier-Motzkin by default, PyNormaliz an alternative (the package README, the install
+  section, `docs/multimodular.md`, which also had numpy rows as dropped); series rows against
+  identity rows in `toricpf.ideal`'s docstring and the guide (the unisolvence depth, thin
+  supports and the dense chart concern series rows only); min_degree's chart is `solve()`'s for a
+  polytope (`mum_setup`, `from_cytools`); partial records, the default since r3.11.79, no longer
+  called a draft; what is cached between solves (the guide); references to private design notes and to
+  the development package's scripts made generic; the register's stale plans and labels
+  (`docs/options.md`); the tests listed in the README; which polytope lists `data/` holds
+  (h11 = 1-7, every polytope); the output fields `seconds`, `peak_rss_mb`, `progress` and
+  `partial` (`docs/outputs.md`).
+- `scripts/README.md`: the wrapper is `generate_pf.sh` (its commands said `./generate_pf`), the
+  folder layout (git ignores `outputs/`), and what the release's run did with the classes the
+  default run left open.
+- `examples/examples.ipynb`: two leftover cells removed, and the meaning of `negative=` (the
+  equation columns, and the period's formula with them) said where the Hulek-Verrill family
+  is introduced.
 
 1.0.0rc3 (11 Nov 2026): the results say which run proved each class. Scripts only; the package
 is that of 1.0.0rc2.

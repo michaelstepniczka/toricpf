@@ -1,7 +1,11 @@
 """
 toricpf.ideal -- Picard-Fuchs operators and PF ideals of toric hypersurface CY3s about MUM.
 
-Version 3 (October 2026).  New in this version, relative to the one in the note:
+The operators (PFOperator), the fundamental period of a charge matrix (GLSMPeriod) and the
+ideal (PFIdeal): the search for operators, the all-orders certificate that an operator
+annihilates the period (certify_annihilation), the C(z)-counts of Theorem 'cz' (CzBasis) and
+the holonomic-rank bound.  solve() in toricpf.driver runs them; from_cytools at the end of this
+file is the older one-pass route.  Around them, the toric geometry the search needs:
   * mum_bases / mum_setup find a MUM chart for every Kahler cone: rays, pairwise sums,
     the lattice points of the fundamental parallelepipeds (needed when the Mori cone is
     simplicial but not unimodular, e.g. X_30 in P(1,2,2,10,15)), and as a last resort a
@@ -12,14 +16,16 @@ Version 3 (October 2026).  New in this version, relative to the one in the note:
     check) that the ideal generated has holonomic rank <= 2 h11 + 2, hence equals the
     Picard-Fuchs ideal over C(z) when every generator annihilates the period.
   * PFIdeal.cz_minimal (reduction over C(z)), compare_cz, report().
-The polynomial ideal over C[z]<theta> -- its initial forms at z = 0, the z-adic saturation,
-membership with polynomial multipliers, the Hilbert function of the initial forms -- is not
-part of this package since 1.0.0rc2: everything here is about the ideal over C(z).
   * support-cone enumeration (lattice points of the support cone layer by layer, by
     Fourier-Motzkin bounds) so that thin supports -- the rule in MUM charts of
     non-unimodular models -- cost rows only where the period is nonzero.
   * discriminant_meets_origin: the tropical (Horn-Kapranov / Dickenstein-Feichtner-
     Sturmfels) test that the principal A-discriminant stays away from z = 0.
+  * the Markov and Graver monomial sets (4ti2's when installed), the GKZ box operators, and
+    the intersection numbers in a chart (kappa_in_chart, c3_from_kappa, kappa_is_concise).
+The polynomial ideal over C[z]<theta> -- its initial forms at z = 0, the z-adic saturation,
+membership with polynomial multipliers, the Hilbert function of the initial forms -- is not
+part of this package since 1.0.0rc2: everything here is about the ideal over C(z).
 
 Data model
 ----------
@@ -59,11 +65,13 @@ Gauging (per order k, cached in a _GaugeTable and never rebuilt)
 
 Null space (search -> _kernel)
     Columns = unknowns, rows = coefficients of z^N in L w0, added in layers |N| = M and
-    only at N = m + a with m in the support of c(n).  method='modular' (default): the
-    rank bookkeeping per layer runs mod 2^61 - 1 (flint.nmod_mat); the exact kernel is
+    only at N = m + a with m in the support of c(n).  method='modular' (PFIdeal's default):
+    the rank bookkeeping per layer runs mod 2^61 - 1 (flint.nmod_mat); the exact kernel is
     computed once over Z (flint.fmpz_mat) on a maximal set of independent rows and
     checked against all rows.  method='exact': exact kernel of the first block, refined
-    layer by layer.
+    layer by layer.  solve() uses neither: it computes with method='multimodular'
+    (toricpf.multimodular), whose identity rows come from the certificate's identity at
+    points of each region instead of from the series.
 
 Action on the fundamental period  w0 = sum_n c(n) z^n :
 
@@ -71,11 +79,12 @@ Action on the fundamental period  w0 = sum_n c(n) z^n :
 
 How many rows
 -------------
-A search never stops before M = max|a| + unisolvent_depth(order) + margin, where
-unisolvent_depth(k) is the first depth at which no nonzero degree-k polynomial vanishes
-on the support of c(n) up to that depth, and the last `margin` layers must add no
+A search on series rows never stops before M = max|a| + unisolvent_depth(order) + margin,
+where unisolvent_depth(k) is the first depth at which no nonzero degree-k polynomial
+vanishes on the support of c(n) up to that depth, and the last `margin` layers must add no
 condition.  This rules out every spurious operator of the form z^a P(theta) and is a
-heuristic beyond that; certify() is the proof.
+heuristic beyond that; certify() is the proof.  Identity rows (the multimodular backend's,
+solve()'s default) have no depth.
 
 Where the large-complex-structure (MUM) assumption enters
 ----------------------------------------------------------
@@ -97,9 +106,11 @@ basis J_a of divisor classes):
 Everything over C(z) -- the dimensions of the order-filtered pieces, the holonomic
 rank, the C(z)-minimal generating set -- is chart-independent (monomial changes of
 coordinates act linearly on the theta's); only the polynomial ideal and its initial
-forms depend on the chart.  The workflow for a thin-support MUM chart is therefore:
-compute in a chart satisfying (a) with a dense support, certify the rank, and change_chart
-to the MUM chart: over C(z) that is the answer there.
+forms depend on the chart.  So with series rows, where a thin support makes the rows deep,
+a thin-support MUM chart can be avoided: compute in a chart satisfying (a) with a dense
+support, certify the rank, and change_chart to the MUM chart -- over C(z) that is the answer
+there.  With identity rows the depth costs nothing, and solve() stays in the MUM chart
+(driver.choose_chart).
 
 Period interface
 ----------------
@@ -245,12 +256,13 @@ def box_monomials(h: int, degree: int, extra=()) -> frozenset:
 
 class GradedSet(frozenset):
     """An explicit set of z-exponents for an Ansatz in which the monomials of `low` carry only
-    theta-terms of order below the ansatz's order (r3.10m.1, draft; DESIGN_r3.10m.md (b)).
+    theta-terms of order below the ansatz's order (r3.10m.1, experimental: docs/options.md;
+    passed to solve() as a rung's set, rungs=[(name, GradedSet(top, low))]).
 
     The set itself is top | low; `top` keeps every theta-monomial up to the order.  With
     order 2 a monomial of `low` gets theta^1 and theta^0 terms only, h + 1 unknowns instead of
-    C(h + 2, 2): an order-2 search whose symbol lies on `top` (say the toric part and the
-    gate's minimal S) and whose lower-order part may use a much wider set.  Any operator such a
+    C(h + 2, 2): an order-2 search whose symbol lies on `top` (say the toric part and a small
+    targeted set) and whose lower-order part may use a much wider set.  Any operator such a
     search returns is an annihilator found and certified as by any search; it only does not
     look for operators with theta^2-terms on `low`.
 
@@ -1377,10 +1389,10 @@ class _SupportEnumerator:
 
     The projections are computed on the first layer() (r3.11.18), not in the constructor:
     PFIdeal builds an enumerator for every ideal with known charges, but with identity rows
-    (the scans' and targeted_solve's default) no layer is ever asked for, and at h11 = 7 the
-    elimination took 1-36 s per ideal -- and gave up (more than max_ineqs inequalities at
-    a late step) on all eleven classes of the tail, so the brute-force layers were used
-    anyway.  A step stops as soon as it passes max_ineqs (_fm_eliminate's limit)."""
+    (solve()'s default) no layer is ever asked for, and at h11 = 7 the elimination took
+    1-36 s per ideal -- and gave up (more than max_ineqs inequalities at a late step) on all
+    eleven slow classes it was measured on, so the brute-force layers were used anyway.  A
+    step stops as soon as it passes max_ineqs (_fm_eliminate's limit)."""
 
     def __init__(self, charges, negative=(0,), max_ineqs: int = 4000):
         Q = [tuple(int(x) for x in r) for r in charges]
@@ -1881,9 +1893,10 @@ class PFIdeal:
     h11 : override the number of parameters
     term_order : TermOrder (default: theta-grevlex then z-grevlex, index 0 biggest)
     cy, glsm : kept for reference; default to period.cy / period.glsm when present
-    method : 'modular' (default) or 'exact' null-space bookkeeping, or 'multimodular' (the
-        backend in toricpf.multimodular, loaded on first use; its options such as
-        rows='identity', workers='auto', threads='auto' are passed as keywords)
+    method : 'modular' (the default here, unless toricpf.multimodular.enable() was called) or
+        'exact' null-space bookkeeping, or 'multimodular' (the backend in toricpf.multimodular,
+        loaded on first use, which solve() uses; its options such as rows='identity',
+        workers='auto', threads='auto' are passed as keywords)
 
     Typical use
     -----------
@@ -2317,15 +2330,15 @@ class PFIdeal:
 
         Why (r3.11.4).  The unknowns are V's monomials minus the leading monomials of the span
         of the products inside V.  Until r3.11.4 a search on a set V that does not contain the
-        earlier ones (the hook's targeted sets, the box route's S) grew the order's table to the
-        union and took its pivots: a pivot whose row leaves V gauged a column that no product
-        inside V reduces, so an operator of V could be lost -- never a false one, every operator
-        is certified, only completeness was at stake.  Measured on 55ba90d91e04 (4 Nov): its
-        box's minimal S, 16 monomials, holds the missing operator after the Mori rung (12 of 336
-        columns gauged, three operators found); after the table grew over the rest of the box
-        (the known operators' products only, no search), 58 were gauged and none found -- how
-        the box route missed it from the ladder's '+ graver' rung, while targeted_solve.py on
-        the same S proved the class."""
+        earlier ones (a targeted set given as a rung, say a box's minimal set S) grew the
+        order's table to the union and took its pivots: a pivot whose row leaves V gauged a
+        column that no product inside V reduces, so an operator of V could be lost -- never a
+        false one, every operator is certified, only completeness was at stake.  Measured on
+        55ba90d91e04 (4 Nov): its box's minimal S, 16 monomials, holds the missing operator
+        after the Mori rung (12 of 336 columns gauged, three operators found); after the table
+        grew over the rest of the box (the known operators' products only, no search), 58 were
+        gauged and none found -- so a search on S after the ladder's '+ graver' rung missed it,
+        while a search on S with S's own table proved the class."""
         T = self._table(V.order)
         if T.zdeg is not None and not _box_contains(V.zdeg, T.zdeg):
             T = self._new_table(V.order)
@@ -6116,8 +6129,9 @@ def mum_setup(charges, mori_rays, *, basis: int = 0, with_sums: bool = False,
     some h11 = 5 classes).  By default the enumeration stops at chart number `basis`, the
     same chart as before, and n_bases is None.
 
-    chart_method="min_degree" (r3.10i, experimental) compares the first `chart_limit` charts of
-    the census -- all of them MUM charts -- and takes the one of smallest degree on the period's
+    chart_method="min_degree" (r3.10i; what solve() takes for a polytope since 4 Nov 2026,
+    driver.default_mum_chart) compares the first `chart_limit` charts of the census -- all of
+    them MUM charts -- and takes the one of smallest degree on the period's
     support (min_degree_mum_chart: the smallest total degree of the support cone's rays; ties
     to the lower index, so chart 0 when no other is smaller); setup["chart_choice"] says which
     and by how much.  basis must be 0 and the input chart is not preferred.
@@ -6332,7 +6346,8 @@ def from_cytools(cy, *, cap: bool = True, basis: int = 0, gkz: bool = True,
     period is GLSMPeriod(L) (see PFIdeal.from_charges for why), the GKZ box operators of the Mori
     rays are seeded (gkz=True), and the search runs order by order with `zdeg` = a
     z-degree bound, or 'mori' / 'markov' / 'graver' for the explicit degree-1 monomial
-    sets (default 'markov').
+    sets (default 'markov').  The MUM chart is mum_setup's `mum_chart` method, the census's
+    chart number `basis` by default (solve() takes min_degree's chart for a polytope).
 
     chart='mum' (default) computes directly in the MUM chart.  chart='dense' computes
     in CYTools' own chart (identity block: condition (a) holds, the support is dense)

@@ -82,7 +82,12 @@ bound is 10, so the ideal is I_PF.
 
 ### Thin supports: false operators, and the chart where they cannot occur
 
-The search stops adding rows at max|a| + u_k, with u_k the unisolvence depth for degree k
+This section is about series rows (`method="modular"`, or the multimodular backend with
+`rows="series"`). `solve()`'s default, identity rows, takes its rows from the certificate's
+identity at points of each region, with no depth, so a thin support cannot make it return a
+false operator; every operator is certified all the same.
+
+With series rows the search stops adding rows at max|a| + u_k, with u_k the unisolvence depth for degree k
 = the order. That is exact for a one-term operator but only a heuristic for several terms:
 the identity an operator Σ z^a P_a must satisfy also carries the ratios c(N)/c(N−a),
 whose degree adds to k, and on a thin support the extra degree can first be tested very
@@ -117,9 +122,9 @@ cases: X₃₀'s MUM-chart support cone has rays of degree 15, 38, … (hence no
 | P(1,1,2,2,2)[8] | 2 | 2 operators (orders 2, 3), rank 6 |
 | (P¹)⁴[2,2,2,2] | 4 | 12 order-2 operators of z-degree 1, C(z)-minimal 6, c₃ = 0, rank 10 — reproduces HKTY's published system including the box operators θ_a² − z_a(2Σθ+1)(2Σθ+2) |
 | five-ray (h¹¹=4, 5 Mori rays) | 4 | Graver ansatz: rank 10. Markov monomials **alone**: exhausted at orders 2–5, rank 12. Markov ∪ Mori (10 monomials): rank 10, proven complete |
-| P(1,2,3,12,18)[36] | 5 | one MUM chart, Mori cone the orthant; GKZ seeds of orders 2,2,2,2,7; the Markov rung (12 monomials) fills order 2 with c₃ = 0, so **ten order-2 operators generate I_PF** and no order-3 search is done; rank 12 = 2h+2. The order-7 GKZ box is redundant, though not by a right factorization through any single one of them. 88 s with the old driver, 8.8 s with the new one on this repository's slow test backend (a few seconds with python-flint) |
+| P(1,2,3,12,18)[36] | 5 | one MUM chart, Mori cone the orthant; GKZ seeds of orders 2,2,2,2,7; the Markov rung (12 monomials) fills order 2 with c₃ = 0, so **ten order-2 operators generate I_PF** and no order-3 search is done; rank 12 = 2h+2. The order-7 GKZ box is redundant, though not by a right factorization through any single one of them. 88 s with the old driver, 8.8 s with the new one on the slow test backend (a few seconds with python-flint) |
 | THIN5 (points above) | 5 | MUM-chart support thin in the z₀ direction (n₀ = k first at |n| = 26k); the Mori ∪ Markov rungs give 8 of the 10 order-2 directions; the first driver's Graver rung returned four **false** order-2 operators, now caught by `search_certified`. With `search_certified` it closes on the Graver rung (18 of 22 false there, deepened past |N| = 88): **ten order-2 operators**, c₃ = 0, rank 12. Three of the ten are long (162–217 terms) and stay long in the support chart |
-| X₃₀ ⊂ P(1,2,2,10,15) (Mori cone of index 2) | 4 | 11 operators found in a dense chart, rank 10, transported to the MUM chart: C(z)-minimal 6 + 3 |
+| X₃₀ ⊂ P(1,2,2,10,15) (Mori cone of index 2) | 4 | with series rows: 11 operators found in a dense chart, rank 10, transported to the MUM chart: C(z)-minimal 6 + 3 |
 
 ## Cost, and what is cached
 
@@ -137,25 +142,28 @@ cases: X₃₀'s MUM-chart support cone has rays of degree 15, 38, … (hence no
 The first two are pure Python, so their cost is the same with python-flint: that is
 where most of the 88 seconds went.
 
-**Nothing is cached across runs.** The caches — period coefficients (`GLSMPeriod._c`),
-the support layers, the θ-multiples, the gauge tables, the unisolvence depths — all live
-on the objects one `solve()` creates; the only module-level memo is `exponents_of_degree`,
-pure combinatorics. So two polytopes cost twice one polytope, and re-running the same
-polytope in the same kernel costs exactly what the first run cost (measured: 2.63 s and
-2.63 s). The published timings are all cold-start.
+**What is cached.** The caches of a solve — period coefficients (`GLSMPeriod._c`), the
+support layers, the θ-multiples, the gauge tables, the unisolvence depths — live on the
+objects that `solve()` creates, and `exponents_of_degree` is memoized (pure combinatorics).
+The multimodular backend also keeps tables per process that outlive a solve: factorials
+modulo its primes, its worker pools, and the coset geometry of the certificates' regions
+(keyed by the region's inequalities), so a second solve in the same process can reuse some
+work. The release's rerun ran a new process per class (`--max-tasks 1`): its timings are
+cold starts.
 
 Three things drive the cost:
 
 | | |
 |---|---|
 | **columns** | #z-monomials × #θ-monomials at that order. The Mori rung is O(h) monomials; a box \|a\| ≤ D is C(D+h,h) — this is where a wide ansatz gets expensive, and why the ladder tries the cheap rungs first |
-| **rows** | the unisolvence depth, found automatically. A *thin* support is what makes a model slow: in the MUM chart of X₃₀ the period has nothing but the constant term below \|n\| = 15, so the rows must reach degree 30 before the null space is the true one |
+| **rows** | with series rows, the unisolvence depth, found automatically (identity rows, the default, have none). A *thin* support is what makes such a search slow: in the MUM chart of X₃₀ the period has nothing but the constant term below \|n\| = 15, so the rows must reach degree 30 before the null space is the true one |
 | **the certificate** | at order K it touches C(K+h,h) θ-monomials; K rarely exceeds 5. In a whole solve the certificates of the accepted operators are the largest cost (pure Python): 106 of 138 s for the five-ray solve on the test backend; `toricpf.multimodular`'s `certify_fast` gives the same certificates about ten times faster |
 
 `_SupportEnumerator` is why the thin cases are tractable at all: it lists the support-cone
 lattice points layer by layer from Fourier–Motzkin projections instead of testing every
 exponent. Measured savings against the naive sweep: 226× (five-ray, order 2), 2450× and
 3612× (X₃₀ in the LLL chart, orders 2 and 3), **46,000×** (X₃₀ in the MUM chart).
+
 ## Complete intersections, and which Mori cone
 
 **Complete intersections.** `solve(charges=Q, mori_rays=rays, negative=(0, 1, ...))`: the

@@ -17,6 +17,8 @@ htmlcov/
 .ipynb_checkpoints/
 
 # run outputs (the polytope lists in data/ are tracked)
+outputs/
+outputs_*/
 results/
 *.log
 examples/operators.txt
@@ -25,5 +27,3 @@ examples/operators.txt
 .DS_Store
 .idea/
 .vscode/
-outputs/
-outputs_*/

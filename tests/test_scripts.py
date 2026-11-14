@@ -392,10 +392,11 @@ def test_progress_log_of_a_killed_solve(tmp_path):
 
 
 def test_partial_records(tmp_path):
-    """--partial-records (r3.11.37, draft): the worker passes solve(checkpoint=) a writer of
-    progress/ID.ckpt.json; a timeout, crash or error record takes the operators from it
-    (`partial`), a checkpoint with a proof makes the record proven (filled only with the
-    filtration), records that have operators are left alone, and the file goes in every case.
+    """--partial-records (r3.11.37; on by default since r3.11.79): the worker passes
+    solve(checkpoint=) a writer of progress/ID.ckpt.json; a timeout, crash or error record takes
+    the operators from it (`partial`), a checkpoint with a proof makes the record proven (filled
+    only with the filtration), records that have operators are left alone, and the file goes in
+    every case.
     The worker records its peak memory."""
     import generate_pf as gp
     from toricpf.ideal import PFOperator

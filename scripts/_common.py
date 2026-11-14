@@ -1,7 +1,7 @@
 """_common.py -- what the scripts in this folder share: paths, the import of the PF modules,
 reading the polytope lists, atomic writes, and the append-only ledger.
 
-The scripts are meant to be run from this folder (`./generate_pf ...` changes into it), but
+The scripts are meant to be run from this folder (`./generate_pf.sh ...` changes into it), but
 every path here is resolved from this file, so they work from anywhere.
 """
 from __future__ import annotations
