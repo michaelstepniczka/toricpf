@@ -401,8 +401,7 @@ L = to_operator(ops.terms[0])      # a PFOperator again
 `load()` rebuilds from the ledger whenever the tables are older, so it never returns stale
 data. The operators are written in the coordinates of the MUM chart in the `charges` column
 (rows ℓ^(a), origin column first); `glsm` is the canonical name of the class, not a chart.
-`toricpf.export` (`to_macaulay2`, `to_mathematica`) takes a record's `basis_terms` as they
-are and writes them for Macaulay2 and Mathematica.
+`../docs/DATA.md` describes `basis_terms`, the exact operators, for other software.
 
 ## Options of generate_pf.py
 

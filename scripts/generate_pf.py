@@ -83,7 +83,7 @@ SAFETY UNDER PARALLEL COMPUTE
 A RECORD has the class (id, h11, glsm_id, glsm, polytopes, representative), the outcome
 (status: proven / not proven / error / timeout / crashed; route, rank_bound, c3, dims), the
 C(z)-basis (basis: readable strings, z to the left of theta; basis_terms: exact
-[[z-exponent, theta-exponent, "coefficient"]] lists, the format toricpf.export reads),
+[[z-exponent, theta-exponent, "coefficient"]] lists, as docs/DATA.md describes them),
 the chart the operators are written in (charges, with origin column first; negative), the
 Mori rays in that chart, the ladder, seconds, warnings, the versions and the options; and
 (r3.11.37) peak_rss_mb, the worker's peak resident memory after the class, with peak_rss =

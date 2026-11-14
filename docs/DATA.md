@@ -123,7 +123,7 @@ print(to_str(ops[0]))                     # expanded, z to the left of θ
 
 `scripts/pf_outputs.py` loads the ledgers as tables (`load(4)`; the package's scripts read the
 ledgers unzipped) and turns stored terms back into the package's operators
-(`to_operator(terms)`); `toricpf.export` writes a basis for
-Macaulay2 (`Dmodules`, `holonomicRank`) or Mathematica (`HolonomicFunctions`,
-`AnnihilatorDimension`), whose holonomic rank should be 2h+2 for a proven class;
-`scripts/verify_records.py` proves a proven record again from the record alone.
+(`to_operator(terms)`); `scripts/verify_records.py` proves a proven record again from the
+record alone. Software that shares no code with the package can recompute the holonomic rank
+from `basis_terms` (Macaulay2's `Dmodules`, Mathematica's `HolonomicFunctions`): it is 2h+2
+for a proven class.

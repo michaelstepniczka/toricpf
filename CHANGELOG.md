@@ -88,6 +88,9 @@ fix in `toricpf.examples`, and the text brought up to date with the code.
   names the active conda environment and the 4ti2 programs toricpf sees; the test of the 4ti2 on
   the PATH and its hiding (`HIDE_4TI2`) are gone, since toricpf never runs a copy outside its
   environment.
+- `toricpf.export` removed (scripts that had Macaulay2's Dmodules or Mathematica's
+  HolonomicFunctions recompute the holonomic rank): it had no tests, and nothing in the package
+  or the scripts used it. `docs/DATA.md` describes `basis_terms`, which such software can read.
 - `examples/examples.ipynb`: two leftover cells removed, and the meaning of `negative=` (the
   equation columns, and the period's formula with them) said where the Hulek-Verrill family
   is introduced.
