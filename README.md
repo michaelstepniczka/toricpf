@@ -120,8 +120,27 @@ One `solve()` per GLSM class of favorable polytopes from the Kreuzer–Skarke li
 (`scripts/generate_pf.sh`; classes by `scripts/glsm_classes.py`):
 
 <!-- results:begin -->
-The tables are written here from the scans' ledgers by
-`python scripts/results_table.py 1 5 --readme README.md`.
+The results (the newest record of each class):
+
+| h11 | classes | proven | default run | other options | other tools | re-proven | filled | short | c3 > 0 | max operators | open |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | 4 | 4 | 0 | 0 | 4 | 4 | 0 | 0 | 1 | 0 |
+| 2 | 35 | 35 | 35 | 0 | 0 | 35 | 35 | 0 | 35 | 2 | 0 |
+| 3 | 240 | 240 | 240 | 0 | 0 | 240 | 240 | 0 | 69 | 5 | 0 |
+| 4 | 1181 | 1181 | 1180 | 1 | 0 | 1181 | 1181 | 0 | 147 | 9 | 0 |
+| 5 | 4897 | 4897 | 4852 | 33 | 12 | 4897 | 4897 | 0 | 167 | 14 | 0 |
+
+The default run (the newest record of each class made with the default options):
+
+| h11 | run | proven | longer limit | capped | timeout | not proven | error | median s | p90 s | p99 s | max s | max MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 0.1 | 0.1 | 0.1 | 0.1 | 247 |
+| 2 | 35 | 35 | 0 | 0 | 0 | 0 | 0 | 0.1 | 0.1 | 0.2 | 0.2 | 251 |
+| 3 | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0.2 | 0.5 | 4.7 | 9.1 | 493 |
+| 4 | 1181 | 1180 | 0 | 1 | 0 | 0 | 0 | 0.6 | 2.7 | 71.0 | 1305.4 | 8638 |
+| 5 | 4897 | 4852 | 0 | 44 | 1 | 0 | 0 | 4.9 | 25.8 | 234.5 | 1801.1 | 18657 |
+
+Written by `scripts/results_table.py` on 2026-11-13 from the ledgers. Which run proved a class: "default run", `generate_pf.py` with its default options; "other options", `generate_pf.py` with other options; "other tools", operators found by a tool outside this package. Whichever run found the operators, the proof is the same: their certificates and the counts of Theorem "cz" (or the rank bound). "re-proven": the proven records that `scripts/verify_records.py` proved again from the record alone. "filled": the filtered basis exhibited (every order at its target over C(z)); "short": proven by the holonomic-rank route with an order short; "c3 > 0": classes that need order-3 generators over C(z). In the default run, "longer limit": proven only with a time limit above 7200 s; "capped": stopped at the size cap of one search (`max_unknowns`); the seconds are the proven classes'; "max MB": the largest peak memory of a class. Proven with operators found by other tools, h11 = 5: `1af4f07ad706`, `2b5cbf7373b3`, `55ba90d91e04`, `56fd2f61749c`, `6a34177d381b`, `73abd3282bcc`, `74390c7017a2`, `7d754005bbc6`, `7e9525ac9cdb`, `a2514800486f`, `c1b0179320b8`, `f5c36763e4e0`; Proven with other options, h11 = 4: `162f05572308`; Proven with other options, h11 = 5: 33 classes.
 <!-- results:end -->
 
 The first table counts each class by its current record and says which run proved it:
