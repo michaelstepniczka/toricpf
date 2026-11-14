@@ -728,8 +728,10 @@ def solve(points=None, *, charges=None, mori_rays=None, cy=None, basis=0, cap=Tr
         gauges against them, but nothing downstream is computed from them;
       * max_unknowns (default 12000) caps the size of one search: a search of order k on a
         rung of m monomials has m * C(k+h, h) unknowns, and the null space is a dense
-        echelon form of about that many rows and columns modulo p -- 12000 unknowns is
-        ~1 GB and minutes, 35000 would be ~10 GB and hours.  A rung whose next search
+        echelon form of about that many rows and columns modulo p.  In the release's h11 = 5
+        run a class whose largest search came near 12000 unknowns peaked at about 7 GB (up
+        to 18 GB) and such a search took about 5 minutes; peak and time grow about as
+        n^1.25 and n^2.2 (35000: some 30 GB and an hour a search).  A rung whose next search
         would exceed the cap ends the ladder (later rungs only grow); the run is then NOT
         proven with I.setup["cz"]["capped"] = {rung, order, unknowns, max_unknowns}, and
         can be rerun with a larger cap (and fewer parallel workers).  At h = 4 the default

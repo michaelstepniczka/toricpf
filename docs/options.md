@@ -61,8 +61,9 @@ pure-Python stand-in for python-flint, so they compare counts and ratios, not ti
 - incremental elimination across rungs (r3.10a; the default since r3.10f, after three
   200-class checks with it, each 200 of 200 the same answer and presentation, and the bench):
   each identity-row null space continues the last one of its order; `incremental=False` /
-  `--no-incremental` starts every one afresh, as before. Its kept state raises the peak memory
-  of a null space of up to about 11600 unknowns to about 2 GB (`incremental_mb`).
+  `--no-incremental` starts every one afresh, as before. Its kept state is 2 d^2 words for a
+  null space on d columns, kept only within `incremental_mb` (2048 MB: up to about 11600
+  columns); a larger null space keeps nothing.
 - in scans, a progress log per class (r3.10e; the default since r3.10f): the solve runs
   verbosely into `h11_N/progress/ID.log`, kept for the classes not proven, so that a timeout
   records the last rung it finished; `--no-progress-logs` to go without.
@@ -95,7 +96,7 @@ pure-Python stand-in for python-flint, so they compare counts and ratios, not ti
 | Certify everything | `--certify all` (`certify="all"`) | r3.6, as the earlier behaviour | alternative | the same fingerprints as `basis` (08a5 bench pair); at h11 = 4, `basis` took the certificates from 2.96 to 0.08 h |
 | Order-3 escalation | `--last-resort` (`last_resort` "always" or "never") | r3.5 | alternative | at h11 = 4 it cost 141, 388 and about 3000 s on three classes and found only consequences of the missing operator |
 | Random point of the counts | `--cz-seed` (`cz_seed`) | r3.6 | alternative | reproducibility; another seed is the remedy for a bad point |
-| Size cap | `--max-unknowns` (`max_unknowns`) | r3 | default (knob) | 12000 is about 1 GB per worker, about 2 GB with incremental elimination's kept state (r3.10f); the long passes before the release, and the release's setting for the classes its default run left open, ran 20000, about 3 GB |
+| Size cap | `--max-unknowns` (`max_unknowns`) | r3 | default (knob) | 12000: in the release's h11 = 5 run a class whose largest search came near it peaked at about 7 GB (median 7.1 GB, up to 18 GB; the median class 0.43 GB), and such a search took about 5 minutes; peak and time grow about as n^1.25 and n^2.2 in the unknowns n. The long passes before the release, and the release's setting for the classes its default run left open, ran 20000 (that setting's runs peaked at up to 12 GB) |
 | Macaulay step | `--macaulay rational` (`macaulay`), `macaulay_K`, `macaulay_max` and `macaulay_degree` (`--macaulay-max`, `--macaulay-degree` of `generate_pf.py` and `solve_one.py` since r3.10l, which also gives `solve_one.py` `--macaulay`), `--k-max` (`K_max`) | r2; the polynomial level (`--macaulay polynomial`, `macaulay_zdeg`) removed in 1.0.0rc2 | research | has not recovered a missing generator on a real case (the development note's h11 = 4 model: canonical degrees 22-26 against the minimal 7, 8, 8) |
 | Boxes after the proof | `--fill-box D` (`fill_box`) | r2 | research | slower; finds generators whose multipliers are not low-degree polynomials |
 | Initial forms over C[z] | `--initial-forms` (`initial_forms`, earlier `saturate`) | r2; renamed r3.6; removed in 1.0.0rc2 | removed | the polynomial ideal over C[z]<theta> (the completion of the initial forms, their Hilbert function, saturation) is not part of the package: everything here is over C(z) |

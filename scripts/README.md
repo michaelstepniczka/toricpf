@@ -328,14 +328,17 @@ that is a small price for a tail that is found early.
 
 **The size cap.** The cost of one search is set by its unknowns, m·C(k+h, h) for m monomials on
 the rung and order k, and the null space is a dense echelon form of about that many rows and
-columns modulo p: 12000 unknowns is about 1 GB and minutes, 35000 would be 10 GB and hours — with
-eight workers, a machine brought to its knees before any timeout fires. `solve(max_unknowns=12000)`
-(`--max-unknowns N`) ends the ladder when the next search would exceed it; the class is recorded
-`not proven` with `capped = {rung, order, unknowns, max_unknowns}` (a `capped` column of the
-`glsms` table), and is rerun by `--retry unproven --max-unknowns N` with a larger `N` and a single
-worker. At h11 = 4 the default allows 800 monomials at order 2 and 342 at order 3, five times
-anything a stored model has needed; the lattice rungs' own cap `--lattice-max` (1000 monomials)
-is the coarser one and rarely the binding one.
+columns modulo p. In the release's h11 = 5 run a class whose largest search came near 12000
+unknowns peaked at about 7 GB (median 7.1 GB, up to 18 GB; the median class 0.43 GB) and such a
+search took about 5 minutes; peak and time grow about as n^1.25 and n^2.2, so 35000 would be some
+30 GB and an hour a search — with eight workers, a machine brought to its knees before any
+timeout fires. `solve(max_unknowns=12000)` (`--max-unknowns N`) ends the ladder when the next
+search would exceed it; the class is recorded `not proven` with
+`capped = {rung, order, unknowns, max_unknowns}` (a `capped` column of the `glsms` table), and is
+rerun by `--retry unproven --max-unknowns N` with a larger `N` and a single worker. At h11 = 4 the
+default allows 800 monomials at order 2 and 342 at order 3; in the release's run it stopped 1 of
+the 1,181 classes at h11 = 4 and 44 of the 4,897 at h11 = 5. The lattice rungs' own cap
+`--lattice-max` (1000 monomials) is the coarser one and rarely the binding one.
 
 ## `--goal basis` (default) against `--goal proof`
 

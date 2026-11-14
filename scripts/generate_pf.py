@@ -944,7 +944,8 @@ def main():
                          "yields a short basis at best; 'always' as before; 'never'")
     ap.add_argument("--max-unknowns", type=int, default=None,
                     help="solve(max_unknowns=N): largest null space one search may set up (default "
-                         "12000 unknowns, ~1 GB per worker); a class whose ladder hits it is recorded "
+                         "12000 unknowns; near it a class peaked at about 7 GB, up to 18 GB, in the "
+                         "release's h11 = 5 run); a class whose ladder hits it is recorded "
                          "'not proven' with `capped` set -- rerun those with a larger cap and fewer cores")
     ap.add_argument("--k-max", type=int, default=6, help="solve(K_max=...)")
     ap.add_argument("--macaulay", choices=("off", "diagnostic", "rational"),

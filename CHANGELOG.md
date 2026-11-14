@@ -98,6 +98,11 @@ fix in `toricpf.examples`, and the text brought up to date with the code.
 - `examples/examples.ipynb`: two leftover cells removed, and the meaning of `negative=` (the
   equation columns, and the period's formula with them) said where the Hulek-Verrill family
   is introduced.
+- The size cap's memory, from the release's run: a class whose largest search came near
+  12000 unknowns peaked at about 7 GB (up to 18 GB), not "about 1 GB" as `solve()`'s
+  docstring, `generate_pf.py --max-unknowns`, `scripts/README.md` and `docs/options.md` said;
+  the incremental state's 2 d^2 words (at most `incremental_mb`) are no longer described as
+  the peak.
 
 1.0.0rc3 (11 Nov 2026): the results say which run proved each class. Scripts only; the package
 is that of 1.0.0rc2.

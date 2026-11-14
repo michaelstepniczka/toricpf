@@ -283,8 +283,8 @@ class MMConfig:
                  extended to the new columns, newly gauged columns get a unit row -- instead
                  of starting from nothing (_incremental_kernel; the design is in the multimodular note).
                  incremental=False: every null space from nothing, as before r3.10f.  The
-                 state kept between boxes raises the peak memory of a null space of up to
-                 about 11600 columns to 2 d^2 words (about 2 GB at the default incremental_mb)
+                 state kept between boxes is 2 d^2 words for a null space on d columns, at
+                 most incremental_mb (about 11600 columns, 2 GB, at the default)
     incremental_step  the largest share of new columns a box may bring and still continue
                  (default 0.3); a bigger step starts afresh, which is then the cheaper of the two
     incremental_mb  the most memory (MB) the state kept between boxes may take (default 2048):
