@@ -15,7 +15,7 @@ This is release 1.0.0 (November 2026): the code, and the Picard–Fuchs ideals o
 favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all 6,357 classes proven
 ([Results](#results)): 6,311 by the default run, 34 with other options, and 12 with operators
 found by a tool outside this package.
-<!-- 1.0.0: before the tag, the chart sentence under Scans and where the data are published (under Results) -->
+<!-- 1.0.0: before the tag, where the data are published (under Results) -->
 
 `solve` builds a chart in which z = 0 is a MUM point, seeds the GKZ box operators, and widens
 the ansatz order by order towards the dimensions Theorem "cz" predicts (C(h,2) operators of
@@ -174,10 +174,11 @@ cd scripts
 
 Finished classes are never redone; `--retry`, `--only`, `--shard` and the options of `solve()`
 are in `scripts/README.md` and `python scripts/generate_pf.py --help`. For a polytope, `solve()`
-takes the MUM chart of smallest degree on the period's support (`mum_chart=None`). The published
-h¹¹ = 1-5 ledgers were computed in census chart 0, which `mum_chart="census"` (`--mum-chart
-census`) reproduces -- except 51 h¹¹ = 5 classes rerun in the minimal-degree chart
-(`--mum-chart min_degree`; their records' `options` and `chart_choice` say so).
+takes the MUM chart of smallest degree on the period's support among the first 200 charts of
+the census (`mum_chart=None`), and the published h¹¹ = 1-5 records are all written in that
+chart: census chart 0 for 3,980 of the 6,357 classes, another census chart for 2,377
+(`chart_choice` says which; `docs/DATA.md` has the details). `mum_chart="census"`
+(`--mum-chart census`) gives census chart 0, the chart of the ledgers computed before 4 Nov.
 
 Which options belong to the default pipeline and which are alternatives, experimental or
 research tools, with what decided each: `docs/options.md` (the register; a test keeps it

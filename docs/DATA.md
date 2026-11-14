@@ -55,7 +55,13 @@ where ℓ_j·n = Σ_a charges[a][j] n_a, and c(n) = 0 when some ℓ_i·n < 0 (i 
 ℓ_j·n > 0 (j ∈ negative). The quintic: `charges = [[-5, 1, 1, 1, 1, 1]]`, c(n) = (5n)!/(n!)⁵.
 
 The class can be written in many charts. `glsm` names it; `charges` is the chart of the
-operators (and `chart_choice` says how it was chosen when it is not the census's chart 0).
+operators. A solve that chose its own chart says how in `chart_choice` (for min_degree's chart,
+`solve()`'s default for a polytope: the census `index`, 0 for census chart 0, and the support
+degrees); with `mum_chart="census"` or a chart given as `charges=`, it records none. The
+h¹¹ = 1-5 records are all in min_degree's chart (census chart 0 for 3,980 of the 6,357
+classes). The 46 classes the default run left open were closed in their default run's chart,
+and for the 13 of those records without a `chart_choice`, the class's default-run record,
+earlier in the same ledger, has it.
 Two charts of one class are related by an invertible integer change of basis of the rows,
 under which the coordinates change by monomials; `scripts/compare_ledgers.py` moves a basis
 from one chart into another and compares fingerprints there.

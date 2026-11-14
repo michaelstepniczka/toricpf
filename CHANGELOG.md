@@ -88,6 +88,10 @@ fix in `toricpf.examples`, and the text brought up to date with the code.
   names the active conda environment and the 4ti2 programs toricpf sees; the test of the 4ti2 on
   the PATH and its hiding (`HIDE_4TI2`) are gone, since toricpf never runs a copy outside its
   environment.
+- The README's sentence on the charts, from the final records: every h11 = 1-5 record is in
+  min_degree's chart, census chart 0 for 3,980 of the 6,357 classes; `docs/DATA.md` on
+  `chart_choice`, and on the 13 records made from an earlier record's operators, which keep its
+  chart and record none.
 - `toricpf.export` removed (scripts that had Macaulay2's Dmodules or Mathematica's
   HolonomicFunctions recompute the holonomic rank): it had no tests, and nothing in the package
   or the scripts used it. `docs/DATA.md` describes `basis_terms`, which such software can read.
