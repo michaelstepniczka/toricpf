@@ -82,8 +82,12 @@ fix in `toricpf.examples`, and the text brought up to date with the code.
   (h11 = 1-7, every polytope); the output fields `seconds`, `peak_rss_mb`, `progress` and
   `partial` (`docs/outputs.md`).
 - `scripts/README.md`: the wrapper is `generate_pf.sh` (its commands said `./generate_pf`), the
-  folder layout (git ignores `outputs/`), and what the release's run did with the classes the
-  default run left open.
+  folder layout (git ignores `outputs/`), what the release's run did with the classes the default
+  run left open, and that toricpf uses only its environment's 4ti2.
+- `scripts/generate_pf.sh`: `CONDA_ENV` can be set for one run (`CONDA_ENV=toricpf-1`); the banner
+  names the active conda environment and the 4ti2 programs toricpf sees; the test of the 4ti2 on
+  the PATH and its hiding (`HIDE_4TI2`) are gone, since toricpf never runs a copy outside its
+  environment.
 - `examples/examples.ipynb`: two leftover cells removed, and the meaning of `negative=` (the
   equation columns, and the period's formula with them) said where the Hulek-Verrill family
   is introduced.

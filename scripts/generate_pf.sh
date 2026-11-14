@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# generate_pf -- Picard-Fuchs ideals of every favorable GLSM class with h11 = n .. m.
+# generate_pf.sh -- Picard-Fuchs ideals of every favorable GLSM class with h11 = n .. m.
 #
-#   ./generate_pf n [m] [c] [--option ...]   (options go to generate_pf.py)
+#   ./generate_pf.sh n [m] [c] [--option ...]   (options go to generate_pf.py)
 #                                 n  smallest h11
 #                                 m  largest h11            (default: n)
 #                                 c  parallel processes     (default: CORES below)
 #
-#   ./generate_pf 1 5 8           h11 = 1..5 on 8 processes
-#   ./generate_pf 4               h11 = 4 on CORES processes
-#   ./generate_pf 4 4 8 --retry short --box-max 10      the short classes, wider boxes
-#   ./generate_pf 5 5 8 --ladder cost --box-max 3       the cost-ordered ladder, small boxes
+#   ./generate_pf.sh 1 5 8        h11 = 1..5 on 8 processes
+#   ./generate_pf.sh 4            h11 = 4 on CORES processes
+#   ./generate_pf.sh 4 4 8 --retry short --box-max 10   the short classes, wider boxes
+#   ./generate_pf.sh 5 5 8 --ladder cost --box-max 3    the cost-ordered ladder, small boxes
 #
 # Run it from scripts/ (it changes into its own folder, so calling it from elsewhere, or
 # through a symlink on your PATH, works too).  For each h11 three steps, each safe to stop
@@ -25,28 +25,24 @@
 # the run (status counts, closing rungs, c_3 against c_3(kappa), the classes to act on).
 #
 # Everything printed also goes to OUT_DIR/logs/, so a long run can be left on its own:
-#   nohup ./generate_pf 1 6 8 > /dev/null 2>&1 &        (or inside tmux / screen)
+#   nohup ./generate_pf.sh 1 6 8 < /dev/null > /dev/null 2>&1 &    (or inside tmux / screen)
 # Everything after the numbers that starts with -- goes to generate_pf.py (python
 # generate_pf.py --help lists its options: --retry, --only, --box-max, --ladder, ...).
-# TIMEOUT, GENERATE_ARGS, HIDE_4TI2 and KEEP_AWAKE below can also be set for a single run:
-#   HIDE_4TI2=1 ./generate_pf 1          TIMEOUT=7200 GENERATE_ARGS="--retry" ./generate_pf 4 4 8
-#   GENERATE_ARGS="--retry unproven --box-max 6" ./generate_pf 1 5   (the 'not proven' classes
-#                                                      again, with a wider ansatz)
+# TIMEOUT, OUT_DIR, CONDA_ENV, GENERATE_ARGS and KEEP_AWAKE below can also be set for a single
+# run:   TIMEOUT=7200 GENERATE_ARGS="--retry" ./generate_pf.sh 4 4 8
+#   GENERATE_ARGS="--retry unproven --box-max 6" ./generate_pf.sh 1 5   (the 'not proven'
+#                                                      classes again, with a wider ansatz)
 # Written for macOS's bash 3.2; works on Linux.
 
 # ---------------------------------------------------------------- settings
 CORES=4                  # parallel processes when no 3rd argument is given
 TIMEOUT="${TIMEOUT:-3600}"   # seconds per GLSM class; a class that runs longer is recorded "timeout"
-CONDA_ENV="toricpf"      # conda environment to activate; "" = use PYTHON as it is
+CONDA_ENV="${CONDA_ENV-toricpf}"   # conda environment to activate; "" = use PYTHON as it is
 PYTHON="python"          # the interpreter (looked up after activating CONDA_ENV)
 DATA_DIR="../data"       # where polys{n} or polys{n}.txt live (relative to scripts/, or absolute)
 OUT_DIR="${OUT_DIR:-../outputs}"   # results, one folder per h11 (OUT_DIR=... for one run)
 GENERATE_ARGS="${GENERATE_ARGS:-}"   # more options for generate_pf.py, e.g. "--retry" or
                                      # "--retry unproven --box-max 6"
-HIDE_4TI2="${HIDE_4TI2:-auto}"  # auto: test 4ti2's markov and graver once (the five-ray lattice)
-                                #   and hide one from the run only if its test fails -- a broken
-                                #   install aborts; 1: always hide them; 0: leave PATH alone.
-                                #   Without 4ti2 the code uses its own Graver fallback (larger).
 KEEP_AWAKE="${KEEP_AWAKE:-1}"  # 1: on macOS, keep the machine awake while it runs (caffeinate -i)
 # ----------------------------------------------------------------
 
@@ -118,76 +114,17 @@ if [ -n "$CONDA_ENV" ] && [ "${CONDA_DEFAULT_ENV:-}" != "$CONDA_ENV" ]; then
     set -u
 fi
 
-PY="$(command -v "$PYTHON" || true)"         # resolved before PATH is touched below
+PY="$(command -v "$PYTHON" || true)"         # the interpreter every step runs with
 [ -n "$PY" ] || { echo "no '$PYTHON' on PATH"; exit 1; }
 
 # ---------------------------------------------------------------- 4ti2
-# solve() calls 4ti2's markov or graver when a class needs more than the Mori monomials.
-# A program to hide is taken off PATH like this: a folder outside the conda env that holds it
-# (e.g. /opt/homebrew/bin) is replaced by a temporary copy made of links to everything in it
-# except the 4ti2 programs, so the rest of the folder stays available.
-FIVE_RAY='4 9
-0 0 0 1 0 0 1 -1 -1
-0 0 1 0 0 0 -1 1 -1
-0 1 0 0 0 0 -1 -1 1
--4 0 1 0 1 1 0 1 0'
-
-ti2_prog() { command -v "$1" || command -v "4ti2-$1" || command -v "4ti2_$1"; }
-
-ti2_test() {      # $1 = markov or graver: run it on the five-ray lattice; sets TEST_RC
-    local prog dir ext
-    TEST_RC=0
-    prog="$(ti2_prog "$1")" || return 0                # not installed: nothing to test
-    ext=mar; [ "$1" = graver ] && ext=gra
-    dir="$(mktemp -d "${TMPDIR:-/tmp}/generate_pf_4ti2.XXXXXX")" || return 0
-    printf '%s\n' "$FIVE_RAY" > "$dir/L.lat"
-    "$prog" -q "$dir/L" < /dev/null > /dev/null 2>&1
-    TEST_RC=$?
-    if [ "$TEST_RC" = 0 ] && [ ! -s "$dir/L.$ext" ]; then TEST_RC=1; fi
-    rm -rf "$dir"
-    [ "$TEST_RC" = 0 ]
-}
-
-HIDE=""; FAILED_4TI2=""
-case "$HIDE_4TI2" in
-    1) HIDE="markov graver" ;;
-    0) ;;
-    *) for p in markov graver; do
-           if ! ti2_test "$p"; then
-               HIDE="$HIDE $p"; FAILED_4TI2="$FAILED_4TI2 $(ti2_prog "$p") (exit $TEST_RC)"
-           fi
-       done ;;
-esac
-TI2=""
-for p in $HIDE; do TI2="$TI2 $p 4ti2-$p 4ti2_$p"; done
-HIDDEN=""
-if [ -n "$TI2" ]; then
-    NEWPATH=""; SHADOW=""; k=0
-    OLDIFS="$IFS"; IFS=":"
-    for d in $PATH; do
-        IFS="$OLDIFS"
-        found=0
-        case "$d" in
-            "${CONDA_PREFIX:-/nonexistent}"/*) ;;
-            *) for t in $TI2; do [ -x "$d/$t" ] && found=1; done ;;
-        esac
-        if [ "$found" = "1" ]; then
-            if [ -z "$SHADOW" ]; then
-                SHADOW="$(mktemp -d "${TMPDIR:-/tmp}/generate_pf.XXXXXX")" || exit 1
-                trap 'rm -rf "$SHADOW"' EXIT
-            fi
-            k=$((k + 1)); mkdir "$SHADOW/$k"
-            ln -s "$d"/* "$SHADOW/$k"/ 2> /dev/null
-            for t in $TI2; do rm -f "$SHADOW/$k/$t"; done
-            NEWPATH="${NEWPATH:+$NEWPATH:}$SHADOW/$k"; HIDDEN="$HIDDEN $d"
-        else
-            NEWPATH="${NEWPATH:+$NEWPATH:}$d"
-        fi
-        IFS=":"
-    done
-    IFS="$OLDIFS"
-    PATH="$NEWPATH"; export PATH
-fi
+# solve() runs 4ti2's markov (graver with --graver-source 4ti2) only from the environment it
+# runs in; copies elsewhere on PATH (Homebrew's, say) are never used, and one that fails is
+# reported once and replaced by the Graver set computed in Python.  The banner below says
+# which copies the run sees, as each record does (environment.4ti2).
+TI2_SEEN="$("$PY" -c 'import _common; f = _common.import_pf()[0].four_ti_2_available()
+print("markov: %s, graver: %s" % (f["markov_exe"] or "none", f["graver_exe"] or "none"))' 2> /dev/null)" ||
+    TI2_SEEN="? (could not import toricpf)"
 
 if [ "$KEEP_AWAKE" = "1" ] && [ -x /usr/bin/caffeinate ]; then
     /usr/bin/caffeinate -i -w $$ > /dev/null 2>&1 &     # until this script exits
@@ -201,26 +138,9 @@ NCPU="$(sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null |
 echo "generate_pf: h11 = $N..$M, $C processes (this machine has $NCPU), timeout ${TIMEOUT}s"
 [ -n "$GENERATE_ARGS$*" ] && echo "  options for generate_pf.py: $GENERATE_ARGS $*"
 echo "  $(date)  $(hostname)"
-echo "  python: $PY ($("$PY" -c 'import sys; print(sys.version.split()[0])'))${CONDA_ENV:+, conda env $CONDA_ENV}"
+echo "  python: $PY ($("$PY" -c 'import sys; print(sys.version.split()[0])'))${CONDA_DEFAULT_ENV:+, conda env $CONDA_DEFAULT_ENV}"
 echo "  data: $DATA_DIR   outputs: $OUT_DIR   log: $LOG"
-MARKOV="$(ti2_prog markov || true)"
-STILL="$(for p in $HIDE; do ti2_prog "$p"; done | tr '\n' ' ')"
-if [ -n "$FAILED_4TI2" ]; then
-    echo "  4ti2: failed its test run:$FAILED_4TI2"
-    [ -n "$HIDDEN" ] && echo "        hidden for this run; reinstall 4ti2 (e.g. brew reinstall 4ti2) to use it"
-elif [ -n "$HIDDEN" ]; then
-    echo "  4ti2: hid markov/graver in:$HIDDEN (HIDE_4TI2=1)"
-fi
-[ -n "$STILL" ] && echo "        not hidden, being in the conda environment: $STILL"
-case " $HIDE " in
-    *" markov "*) ;;
-    *) if [ -n "$MARKOV" ]; then
-           if [ "$HIDE_4TI2" = 0 ]; then echo "  4ti2: $MARKOV (not tested: HIDE_4TI2=0)"
-           else echo "  4ti2: $MARKOV (works on the five-ray lattice)"; fi
-       elif [ -z "$FAILED_4TI2$HIDDEN" ]; then
-           echo "  4ti2: none on PATH (the code uses its own Graver fallback)"
-       fi ;;
-esac
+echo "  4ti2 (this environment's; the Graver set computed here without it): $TI2_SEEN"
 if is_int "$NCPU" && [ "$C" -gt "$NCPU" ]; then
     echo "  note: more processes than cores"
 fi

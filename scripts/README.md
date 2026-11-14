@@ -20,9 +20,10 @@ same command again: finished work is never redone. For a long run that should ou
 terminal, `nohup ./generate_pf.sh 1 6 8 < /dev/null > /dev/null 2>&1 &` (or tmux/screen; without
 `< /dev/null` macOS stops a background job that reads the terminal).
 
-`TIMEOUT`, `OUT_DIR`, `GENERATE_ARGS`, `HIDE_4TI2` and `KEEP_AWAKE` can also be set for one run
-without editing the script: `HIDE_4TI2=1 ./generate_pf.sh 4`, `TIMEOUT=7200 ./generate_pf.sh 4 4 8 --retry`
-(`GENERATE_ARGS="--retry"` does the same).
+`TIMEOUT`, `OUT_DIR`, `CONDA_ENV`, `GENERATE_ARGS` and `KEEP_AWAKE` can also be set for one run
+without editing the script: `TIMEOUT=7200 ./generate_pf.sh 4 4 8 --retry` (`GENERATE_ARGS="--retry"`
+does the same), `CONDA_ENV=toricpf-1 ./generate_pf.sh 5` (another environment; `CONDA_ENV=""` uses
+the `python` on the PATH as it is).
 
 Which options belong to the default pipeline and which are alternatives, experimental, research
 or tooling, with what decides each: `../docs/options.md` (the register; `tests/test_register.py`
@@ -426,10 +427,9 @@ chart hop, the Graver sources, novelty-first, partial records, the hand-over hoo
 * CYTools for the polytopes (favorability, points, normal form, triangulation).
 * macOS: the script is plain bash 3.2; it keeps the Mac awake (`caffeinate -i`) while it
   runs and keeps BLAS/OpenMP single-threaded (the parallelism is one process per core).
-* 4ti2 is optional. `solve()` calls its `markov` or `graver` only for classes that need more
-  than the Mori monomials; a working `markov` makes that rung smaller, one that aborts turns
-  the class into an `error`. So at startup the script runs both once on the five-ray lattice
-  and hides one from the run only if it fails, as a broken install does (a missing library
-  makes it abort with exit 134; `brew reinstall 4ti2` fixes that). `HIDE_4TI2=1` always hides
-  them, `HIDE_4TI2=0` leaves PATH alone. The banner says which `markov` a run sees, and every
-  record keeps it (`environment.4ti2`; the `markov` column of the `glsms` table).
+* 4ti2 is optional. `solve()` runs its `markov` (and `graver` with `--graver-source 4ti2`) only
+  for classes that need more than the Mori monomials, and only the copy installed in the
+  environment it runs in (copies elsewhere on the PATH, such as Homebrew's, are ignored); a
+  working `markov` makes that rung smaller, and one that fails is reported once and replaced by
+  the Graver set computed in Python. The banner says which copies a run sees, and every record
+  keeps it (`environment.4ti2`; the `markov` column of the `glsms` table).
