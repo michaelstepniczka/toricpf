@@ -148,4 +148,8 @@ pure-Python stand-in for python-flint, so they compare counts and ratios, not ti
 - Research on the ladder: `ladders.py`, `lattice_support.py` (Conjecture "graver"),
   `graver_compare.py` (the Graver set against 4ti2's).
 - Comparisons: `compare_mathematica.py`, `export_kappa.py`.
+- The class file: `export_classes.py` (`--cores`, `--only`, `--rerun`, `--max-triangulations`,
+  `--debug`, `--selftest`; `docs/DATA.md`): each class's points, phase, kappa, c2 and chi in its
+  record's chart, for every polytope of the class. It supersedes `export_kappa.py` for the
+  published data.
 - The records without the package: `read_pf.py` (`--class`, `--check D`; `docs/DATA.md`).

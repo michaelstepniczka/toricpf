@@ -209,12 +209,13 @@ examples/      quickstart.ipynb, examples.ipynb, analysis.ipynb
 data/          polys1.txt, polys2.txt, ...: Kreuzer-Skarke polytopes by h11 (data/README.md)
 scripts/       the scans (generate_pf.sh and the steps it runs; scripts/README.md), the ledger
                tools, single classes and benchmarks, read_pf.py (the records without the
-               package), compare_mathematica.py (operators from another program against
-               toricpf's answer)
+               package), export_classes.py (the class file: each class's points, phase,
+               kappa, c2 and chi), compare_mathematica.py (operators from another program
+               against toricpf's answer)
 tests/         pytest; the slow tests need --runslow
 docs/          guide.md, multimodular.md, outputs.md (the scans' records and tables),
-               DATA.md (reading the records, with or without the package), options.md (the
-               register of options)
+               DATA.md (reading the records, with or without the package, and the class
+               file), options.md (the register of options)
 ```
 
 The notes that state and prove what the code uses (the PF-ideal note, the algorithm note, the
@@ -241,8 +242,9 @@ repository when it is ready. The docstrings and docs cite their statements by na
 * The proofs: `test_coset_geometry.py` (the certificate's cosets against brute force),
   `test_safeguards.py`, `test_linalg.py`.
 * `test_analysis.py` (`toricpf.analysis` against published results); `test_scripts.py` and
-  `test_read_pf.py` (the scripts on records); `test_register.py` (`docs/options.md` names every
-  option).
+  `test_read_pf.py` (the scripts on records); `test_export_classes.py` (the class file, against
+  a stand-in for CYTools with exact geometry, `tests/standin`); `test_register.py`
+  (`docs/options.md` names every option).
 
 CI runs the fast tests on every push (Linux, Python 3.10, 3.12 and 3.14; once more with every
 extra, once with the oldest python-flint allowed, 0.8.0, and once installed with uv), and the

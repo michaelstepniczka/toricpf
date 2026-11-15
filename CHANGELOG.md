@@ -49,8 +49,30 @@ What it contains:
   h11 <= 5, one per GLSM class, all 6,357 classes proven and every proven record proven again
   from the record alone (the tables in the README).
 
-Since 1.0.0rc3 (draft): the results read without the package, the final h11 = 1-5 results, a
-fix in `toricpf.examples`, and the text brought up to date with the code.
+Since 1.0.0rc3 (draft): the results read without the package, the class file with each
+polytope's integral data, the final h11 = 1-5 results, a fix in `toricpf.examples`, and the
+text brought up to date with the code.
+- `scripts/export_classes.py` writes the class file `classes.jsonl` (schema
+  "toricpf-classes/1"): one line per GLSM class, with its polytopes (h21 from CYTools), the
+  operators of its current record, and, at the MUM point of those operators, the points behind
+  the chart's columns, the phase (simplices, triangles on the 2-faces, heights, Mori cone cap)
+  and kappa, c2.J and chi of every polytope of the class in the basis dual to the chart. The
+  phase is the record's: CYTools' default triangulation, else the triangulation of heights
+  lifted from the chart, else a search; it is accepted on six checks (the points, CYTools'
+  charge matrix, integrality, Griffiths transversality against the record's operators, the
+  Mori cone cap in the chart's orthant, chi) and compared with the record (`mori_coords`,
+  `c3_kappa`, `kappa_concise`). A quotient's columns are matched to its points by a linear
+  map, it is triangulated with its cover's simplices, and its numbers are checked to be the
+  cover's divided by p. Resumable and parallel (`--cores`); `--selftest` runs every call it
+  makes of CYTools on models with known numbers. `tests/test_export_classes.py` runs it
+  against a stand-in for CYTools with exact geometry (`tests/standin`), and its self-test
+  against CYTools where that is installed. It supersedes `export_kappa.py` for the published
+  data.
+- `docs/DATA.md`: "The class file" (the fields, the conventions, how the phase is found, the
+  checks) and "Polytopes that share a class": Batyrev-Kreuzer's 16 polytopes with a
+  fundamental group, of which 14 are in the data, 9 in a class with their cover and 5 alone as
+  its representative; what a class shares (the operators) and what it does not (h21, kappa,
+  c2, chi, the integral lattice).
 - `docs/DATA.md`: what a record holds and how to read its operators: the chart (`charges`,
   origin column first), the fundamental period's coefficients from it, theta = z d/dz with the
   z-monomials to the left in `basis_terms`, and what `status`, `filled` and `c3` say about the

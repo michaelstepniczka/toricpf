@@ -304,6 +304,31 @@ chart, its operators as dictionaries or readable strings, the fundamental period
 coefficients from the chart, and an exact check that each operator annihilates the period
 through a total degree. `../docs/DATA.md` has the conventions.
 
+### The class file: `export_classes.py`
+
+```bash
+python export_classes.py --selftest              # its checks, and each call it makes of CYTools
+python export_classes.py 1 5 --cores 8           # -> ../outputs/h11_N/classes.jsonl, N = 1..5
+python export_classes.py 4 --only 33d8ce6036bb   # these classes again (ids or prefixes)
+```
+
+`classes.jsonl` has one line per class of `glsm_classes.json`, made from the class's current
+record and CYTools: the class and its polytopes (with h²¹), the record's operators, and, for
+the record's chart, the points behind its columns, the phase (the triangulation at whose large
+complex structure point the chart sits), and κ, c₂·J and χ of each polytope in the basis dual to
+the chart, with the checks they passed. `../docs/DATA.md` ("The class file") describes a line.
+
+The script reads the ledgers and changes nothing but its own two files, `classes.jsonl` and,
+while it runs, `classes.partial.jsonl`. Stop it at any time and run the same command again: a
+class with a line is skipped, a class whose record changed is computed again, an error is
+retried, and `--rerun` computes every class again (after a change of the script, say). The phase
+is looked for where the record was made: CYTools' default triangulation first, then the
+triangulation of heights lifted from the chart, then up to `--max-triangulations` (50; 0: none)
+triangulations from TOPCOM. The summary at the end counts how the phases were found, the
+candidates passed over and why, and where a phase disagrees with its record; its exit status
+is 1 when a class has no line or a cover's numbers are not p times its quotient's. It
+supersedes `export_kappa.py` (κ and c₂ of the representative alone) for the published data.
+
 ## An overnight run: timeouts and the size cap
 
 A scan is a first pass plus passes over its tail, and the per-class `--timeout` (default

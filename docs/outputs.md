@@ -17,6 +17,8 @@ outputs/
     workers.log         what the solves printed
     progress/ID.log     the verbose log of a class (kept for the classes not proven; r3.10e)
     verify_records.jsonl  scripts/verify_records.py's re-proofs, one line per class (when it ran)
+    classes.jsonl       scripts/export_classes.py's class file, one line per class: its points,
+                        phase, kappa, c2 and chi (when it ran; docs/DATA.md)
   logs/                 one log per generate_pf run
   scan_report.md        scan_report.py's report over the ledgers
 ```
