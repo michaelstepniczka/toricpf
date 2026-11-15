@@ -326,8 +326,11 @@ is looked for where the record was made: CYTools' default triangulation first, t
 triangulation of heights lifted from the chart, then up to `--max-triangulations` (50; 0: none)
 triangulations from TOPCOM. The summary at the end counts how the phases were found, the
 candidates passed over and why, and where a phase disagrees with its record; its exit status
-is 1 when a class has no line or a cover's numbers are not p times its quotient's. It
-supersedes `export_kappa.py` (κ and c₂ of the representative alone) for the published data.
+is 1 when a class has no line or a cover's numbers are not p times its quotient's. With
+`--cores N` the classes run on N worker processes, which last until the folder is done; joblib,
+which some steps of CYTools use, works inside each of them instead of starting processes of its
+own. It supersedes `export_kappa.py` (κ and c₂ of the representative alone) for the published
+data.
 
 ## An overnight run: timeouts and the size cap
 

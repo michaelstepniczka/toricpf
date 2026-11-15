@@ -62,6 +62,11 @@ on the next run; a verdict (no phase accepted) is kept.  --rerun computes every 
 a change of this script, say).  A run with nothing to do prints the summary.  Exit status 1 when a
 class has no line, or a cover is not p times its quotient.
 
+With --cores N the classes run on N worker processes, one class at a time each, and the workers
+last until the folder is done.  joblib, which some CYTools steps use, runs inside the process
+(JOBLIB_MULTIPROCESSING=0) instead of starting processes of its own, and a worker that ends
+first kills any process a library left running under it (_worker_init says why).
+
 Pure Python and CYTools.  The one use of toricpf, c3(kappa) and conciseness for record_agrees, is
 imported where it is used; without python-flint those two say null.
 """
@@ -72,6 +77,7 @@ import hashlib
 import itertools
 import json
 import multiprocessing as mp
+import multiprocessing.util as mp_util
 import os
 import random
 import re
@@ -79,6 +85,7 @@ import statistics
 import sys
 import time
 import traceback
+import warnings
 from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
@@ -1027,6 +1034,42 @@ def _job(task):
             traceback.print_exc()
         here = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__]
         return gid, None, _why(e) + (f" [{here[-1].name}, line {here[-1].lineno}]" if here else "")
+    finally:
+        if _IN_WORKER:                                       # a module loaded on the way may have
+            ignore_signals()                                 # taken Ctrl-C back (cysignals does)
+
+
+_IN_WORKER = []
+
+
+def _end_children():
+    """Kill the processes still running under this one."""
+    for p in mp.active_children():
+        try:
+            p.kill()
+        except Exception:                                    # noqa: BLE001 -- gone already
+            pass
+
+
+def _worker_init():
+    """A worker of the pool, before its first class.
+      * joblib, which some CYTools steps use, runs in this process instead of starting processes
+        of its own: one class runs here at a time, and joblib keeps its processes after the step.
+      * When this process ends, it first kills the processes a library left running under it.
+        multiprocessing lets a process end only once its children have ended, and the pool waits
+        for an ending worker in the thread that hands out the classes and collects the results,
+        so a child that stays would hold up every worker.
+      * Ctrl-C and a closed terminal are left to the parent, also once CYTools has loaded
+        cysignals, which sets its own handler for SIGINT when it loads."""
+    os.environ["JOBLIB_MULTIPROCESSING"] = "0"
+    warnings.filterwarnings("ignore", message=r"joblib backend '\w+' is not available", category=UserWarning)
+    mp_util.Finalize(None, _end_children, exitpriority=100)  # before the join of the children
+    try:
+        import cytools  # noqa: F401
+    except Exception:                                        # noqa: BLE001 -- a class will say what is wrong
+        pass
+    ignore_signals()
+    _IN_WORKER.append(True)
 
 
 def _stop(ex):
@@ -1043,9 +1086,11 @@ def _stop(ex):
 
 
 def _pool(cores, tasks):
-    kw = {"max_tasks_per_child": 500} if sys.version_info >= (3, 11) else {}     # CYTools' caches
+    """Workers that last until the pool is shut down (no max_tasks_per_child): the pool joins a
+    worker that ends in the thread that collects the results, so each one that ends in the middle
+    of a run holds up the rest while it ends."""
     return ProcessPoolExecutor(min(cores, max(1, tasks)), mp_context=mp.get_context("spawn"),
-                               initializer=ignore_signals, **kw)
+                               initializer=_worker_init)
 
 
 def _run(tasks, cores, keep):
@@ -1625,6 +1670,7 @@ def main(argv=None) -> int:
     ap.add_argument("--debug", action="store_true", help="print the traceback of what fails")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
+    os.environ["JOBLIB_MULTIPROCESSING"] = "0"               # with --cores 1 as in a worker
     if a.selftest:
         return 0 if selftest() else 1
     if a.n is None:

@@ -16,10 +16,14 @@ Nothing is taken from scripts/export_classes.py, so the numbers it reads here ar
 independent check of what it does with them.  tests/test_export_classes.py compares them with
 the literature's.
 
-The switches below make it behave like other versions of CYTools.  One more is read from the
-environment, so that it reaches worker processes: CYTOOLS_STANDIN_EXIT, a JSON list of vertices;
-a worker process that is asked for that polytope exits at once, as a crash in a library would
-make it.
+The switches below make it behave like other versions of CYTools.  Three more are read from the
+environment, so that they reach worker processes:
+  * CYTOOLS_STANDIN_EXIT, a JSON list of vertices: a worker process that is asked for that
+    polytope exits at once, as a crash in a library would make it;
+  * CYTOOLS_STANDIN_CHILD, seconds: a worker process starts, with its first polytope, a process
+    of its own that runs that long, as joblib's processes stay after the step that used them;
+  * CYTOOLS_STANDIN_SIGINT: importing this module sets a handler for SIGINT, as importing
+    cysignals (which CYTools loads) does.
 """
 from __future__ import annotations
 
@@ -28,6 +32,8 @@ import json
 import multiprocessing
 import os
 import random
+import signal
+import time
 from fractions import Fraction
 from math import gcd
 
@@ -43,6 +49,10 @@ CALLS = []                # what was asked of Polytope.triangulate, for the test
 
 _UNSET = object()
 ORIGIN = (0, 0, 0, 0)
+_CHILDREN = []
+
+if os.environ.get("CYTOOLS_STANDIN_SIGINT"):
+    signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 # ---------------------------------------------------------------- exact algebra
@@ -346,6 +356,11 @@ class Polytope:
                 sorted(tuple(v) for v in json.loads(fatal)) == \
                 sorted(tuple(int(x) for x in v) for v in points):
             os._exit(3)
+        child = os.environ.get("CYTOOLS_STANDIN_CHILD")
+        if child and not _CHILDREN and multiprocessing.parent_process() is not None:
+            p = multiprocessing.get_context("spawn").Process(target=time.sleep, args=(float(child),))
+            p.start()
+            _CHILDREN.append(p)
         self._g = _geometry(points)
 
     def _label(self, j):

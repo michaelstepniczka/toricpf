@@ -9,7 +9,10 @@ One test runs the script's own self-test against CYTools itself, where it is ins
 import itertools
 import json
 import os
+import subprocess
 import sys
+import textwrap
+import time
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -656,13 +659,59 @@ def test_export_in_parallel(cytools, tmp_path, monkeypatch):
     assert (d / "classes.jsonl").read_bytes() == serial
 
 
+def test_a_worker_leaves_no_process_behind(cytools, tmp_path, monkeypatch):
+    """A worker whose library left a process running under it (joblib's stay after the step)
+    kills it when it ends: the pool waits for an ending worker, which waits for its children."""
+    _six(tmp_path)
+    monkeypatch.setenv("CYTOOLS_STANDIN_CHILD", "120")
+    t0 = time.time()
+    assert ec.export(2, tmp_path, cores=2, opts=OPTS, say=lambda s: None) == 0
+    assert time.time() - t0 < 60
+
+
+def test_a_worker_s_settings(monkeypatch):
+    """In a worker: joblib keeps to the process, and Ctrl-C is the parent's, also after a module
+    that takes SIGINT back (cysignals, with CYTools) is loaded, and after each class."""
+    code = textwrap.dedent(f"""
+        import json, multiprocessing, os, signal, sys
+        sys.path[:0] = [{str(SCRIPTS)!r}, {str(STANDIN)!r}]
+        import export_classes as ec
+        ec._worker_init()
+        out = {{"joblib_mp": os.environ.get("JOBLIB_MULTIPROCESSING"),
+               "ignored": signal.getsignal(signal.SIGINT) == signal.SIG_IGN}}
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        out["ran"] = ec._job({{"cls": {{"glsm_id": "x"}}, "opts": {{}}}})[0]
+        out["ignored after a class"] = signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+        try:
+            from joblib import Parallel, delayed
+        except ImportError:
+            out["joblib"] = None
+        else:
+            out["joblib"] = [Parallel(n_jobs=2)(delayed(abs)(-k) for k in range(4)),
+                             Parallel(n_jobs=2, backend="loky")(delayed(abs)(-k) for k in range(4)),
+                             len(multiprocessing.active_children())]
+        print(json.dumps(out))
+    """)
+    env = dict(os.environ, CYTOOLS_STANDIN_SIGINT="1")
+    env.pop("JOBLIB_MULTIPROCESSING", None)
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout.splitlines()[-1])
+    assert out["joblib_mp"] == "0" and out["ignored"] and out["ignored after a class"]
+    assert out["ran"] == "x"
+    if out["joblib"] is not None:                            # no processes, and no word about it
+        assert out["joblib"] == [[0, 1, 2, 3], [0, 1, 2, 3], 0] and "not available" not in r.stderr
+
+
 def test_main(cytools, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ec, "stop_on_signals", lambda: None)
-    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+              "JOBLIB_MULTIPROCESSING"):
         monkeypatch.setenv(k, os.environ.get(k, "1"))
     _folder(tmp_path, 1, _models("quintic"))
     _folder(tmp_path, 2, _models("octic", "bicubic"))
     assert ec.main(["1", "2", "--out", str(tmp_path)]) == 0
+    assert os.environ["JOBLIB_MULTIPROCESSING"] == "0"
     out = capsys.readouterr().out
     assert out.startswith("export_classes.py at ") and "all_triangulations (TOPCOM) works: True" in out
     assert "h11 = 1: 1 of 1 classes have a line" in out and "h11 = 2: 2 of 2 classes have a line" in out
