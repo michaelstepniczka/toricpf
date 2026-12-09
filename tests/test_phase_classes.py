@@ -201,3 +201,25 @@ def test_ntfe_frsts_is_used_when_cytools_has_it(standin, monkeypatch):
                         raising=False)
     got = pc.phases_of(cls)
     assert got["how"] == "ntfe_frsts" and got["phases"] == want["phases"]
+
+
+def test_orbits_under_the_automorphisms_of_the_points(standin, tmp_path):
+    """The flop model's two phases are exchanged by an automorphism of its points: one orbit, and
+    --orbits writes one entry for it.  The quintic's points have the 120 permutations."""
+    cls, _ = ec.model_class(FLOP, glsm_id="abcdef012345")
+    found = pc.phases_of(cls)
+    assert [ph["orbit"] for ph in found["phases"]] == [[0, 1], [0, 1]] and found["n_automorphisms"] > 1
+    assert [e["glsm_id"] for e in pc.phase_entries(cls, found, orbits=True)] == ["abcdef012345000"]
+    assert len(pc.phase_entries(cls, found)) == 2
+    q = ec.model_class("quintic")[0]
+    pts = pc.phases_of(q)["phases"][0]["points"]
+    perms = pc.point_automorphisms(pts)
+    assert len(perms) == 120 and all(g[0] == 0 for g in perms)
+    # a phase no automorphism moves is its own orbit
+    assert pc.phase_orbits([{"index": 0, "two_faces": [[1, 2, 3]]}, {"index": 1, "two_faces": [[1, 2, 4]]}],
+                           [list(range(6))]) == [[0], [1]]
+    data, classes, recs = _data(tmp_path, [FLOP, "octic"])
+    assert pc.main(["2", "--data", str(data), "--out", str(tmp_path / "o"), "--orbits"]) == 0
+    text = (tmp_path / "o" / "h11_2" / "phase_classes.summary.txt").read_text()
+    assert "2 classes, 3 phases, 2 entries written (one phase per orbit)" in text
+    assert "phases up to automorphisms of the points (orbits): 2; per class: {1: 2}" in text

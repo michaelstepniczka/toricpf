@@ -319,7 +319,9 @@ phase, and this is the test of it with the scan's own code. Step 1 lists every f
 triangulation of each class's representative (TOPCOM), groups them by their triangles on the
 2-faces (the phases), and writes one entry per phase, of kind `"triangulation"`, into
 `phase_classes.json`; the default triangulation's phase is phase 0, and `--skip-default` leaves
-it out. A phase's id is its class's `glsm_id` followed by three hexadecimal digits. Step 2 is
+it out. `--orbits` keeps one phase of each orbit under the linear automorphisms of the points
+(the FRST classes of arXiv:2310.06820: 36 at h11 = 2, 274 at h11 = 3 over the favorable polytopes);
+phases an automorphism exchanges are one computation with the columns relabelled. A phase's id is its class's `glsm_id` followed by three hexadecimal digits. Step 2 is
 the scan itself on those entries: the worker rebuilds the entry's triangulation and calls
 `solve(cy=...)`, so the chart is a MUM chart at that phase's large complex structure point and
 everything else (options, ladder, certificates, records, `--retry`) is as for a class; the

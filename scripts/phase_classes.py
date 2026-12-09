@@ -24,7 +24,10 @@ code:
      entry per phase in OUT/h11_N/phase_classes.json, of kind "triangulation", carrying one
      triangulation of the phase.  CYTools' default triangulation represents its own phase,
      which comes first (phase 0, "default": true); --skip-default leaves that phase out, since
-     the class's record is already a solve there.  The id of a phase is its class's glsm_id
+     the class's record is already a solve there; --orbits keeps one phase of each orbit
+     under the linear automorphisms of the points (the "FRST classes" of Gendler et al.,
+     arXiv:2310.06820: phases an automorphism exchanges are one computation with the columns
+     relabelled).  The id of a phase is its class's glsm_id
      followed by three hexadecimal digits, the phase's number.
   2. generate_pf.py --classes solves each entry with solve(cy=...), the Calabi-Yau of that
      triangulation: the same options, ladder, certificates and records as for a class.
@@ -43,6 +46,7 @@ compares without them.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import sys
 import time
@@ -65,6 +69,45 @@ def phase_id(class_id: str, k: int) -> str:
 
 
 # ---------------------------------------------------------------- the phases of one class
+
+def point_automorphisms(pts) -> list:
+    """The permutations of the points (origin first) induced by linear maps: perm[j] = the position
+    of the image of point j.  A lattice automorphism of the polytope is one of them (for a polytope
+    whose points do not span the lattice, a map of the lattice they span); each maps the relation
+    lattice to itself with its columns relabelled, 2-faces to 2-faces, and so phases to phases."""
+    import export_classes as xc
+    pts = [tuple(int(x) for x in q) for q in pts]
+    d, where = len(pts[0]), {q: j for j, q in enumerate(pts)}
+    basis = []
+    for j, q in enumerate(pts):
+        if xc._rank([pts[i] for i in basis] + [q]) > len(basis):
+            basis.append(j)
+        if len(basis) == d:
+            break
+    Binv = xc._inverse([[pts[j][i] for j in basis] for i in range(d)])     # columns: the basis points
+    out = []
+    for T in itertools.permutations(range(1, len(pts)), d):
+        A = [[sum(pts[T[k]][i] * Binv[k][j] for k in range(d)) for j in range(d)] for i in range(d)]
+        perm = [where.get(tuple(sum(A[i][k] * q[k] for k in range(d)) for i in range(d))) for q in pts]
+        if None not in perm and len(set(perm)) == len(pts):
+            out.append(perm)
+    return out
+
+
+def phase_orbits(phases, perms) -> list:
+    """The orbits of the phases under the point automorphisms, each as the sorted list of its
+    phases' numbers."""
+    key = {tuple(sorted(tuple(t) for t in ph["two_faces"])): ph["index"] for ph in phases}
+    orbit = {}
+    for two, i in key.items():
+        if i in orbit:
+            continue
+        members = {key[img] for g in perms
+                   if (img := tuple(sorted(tuple(sorted(g[j] for j in t)) for t in two))) in key} | {i}
+        for m in members:
+            orbit[m] = sorted(members)
+    return [orbit[ph["index"]] for ph in phases]
+
 
 def phases_of(entry: dict, max_frsts: int = 100000, frsts: str = "auto") -> dict:
     """{"phases": [...], "n_frst": ...} for a class of glsm_classes.json (kind "points"): its
@@ -111,17 +154,28 @@ def phases_of(entry: dict, max_frsts: int = 100000, frsts: str = "auto") -> dict
         groups = collect(p.all_triangulations(only_fine=True, only_regular=True, only_star=True,
                                               as_list=False))
     order = [two0] + sorted(k for k in groups if k != two0)
+    out = _phases(order, groups, two0, pts)
+    perms = point_automorphisms(pts)
+    for ph, orb in zip(out, phase_orbits(out, perms)):
+        ph["orbit"] = orb                         # the phases an automorphism of the points maps it to
     return {"n_frst": sum(len(v) for v in groups.values()), "capped": capped, "how": how,
-            "phases": [{"index": i, "of": len(order), "default": two == two0, "n_frst": len(groups[two]),
-                        "points": [list(q) for q in pts], "simplices": groups[two][0],
-                        "two_faces": [list(x) for x in two]} for i, two in enumerate(order)]}
+            "n_automorphisms": len(perms), "phases": out}
 
 
-def phase_entries(entry: dict, found: dict, skip_default: bool = False) -> list:
-    """The entries of phase_classes.json for one class."""
+def _phases(order, groups, two0, pts) -> list:
+    return [{"index": i, "of": len(order), "default": two == two0, "n_frst": len(groups[two]),
+             "points": [list(q) for q in pts], "simplices": groups[two][0],
+             "two_faces": [list(x) for x in two]} for i, two in enumerate(order)]
+
+
+def phase_entries(entry: dict, found: dict, skip_default: bool = False, orbits: bool = False) -> list:
+    """The entries of phase_classes.json for one class; with orbits, one phase (the first) of
+    each orbit under the automorphisms of the points."""
     out = []
     for ph in found["phases"]:
         if skip_default and ph["default"]:
+            continue
+        if orbits and ph["index"] != min(ph.get("orbit") or [ph["index"]]):
             continue
         out.append({"glsm_id": phase_id(entry["glsm_id"], ph["index"]), "class_id": entry["glsm_id"],
                     "h11": entry.get("h11"), "kind": "triangulation", "glsm": entry.get("glsm"),
@@ -157,7 +211,7 @@ def _class_file_two_faces(d: Path) -> dict:
     return out
 
 
-def write_phases(n, data_dir, out_dir, cores=1, skip_default=False, only=None, limit=None,
+def write_phases(n, data_dir, out_dir, cores=1, skip_default=False, orbits=False, only=None, limit=None,
                  max_frsts=100000, frsts="auto", say=print) -> int:
     import export_classes as xc
     src = Path(data_dir) / f"h11_{n}"
@@ -199,14 +253,15 @@ def write_phases(n, data_dir, out_dir, cores=1, skip_default=False, only=None, l
         ex.shutdown(wait=True)
     entries, errors, lines = [], [], []
     n_frst, n_ph, other_seconds, all_seconds, disagree, capped = Counter(), Counter(), 0.0, 0.0, [], []
-    hows = Counter()
+    hows, n_orb = Counter(), Counter()
     for e in classes:
         gid, found, err, _ = results[e["glsm_id"]]
         if err:
             errors.append((gid, err))
             continue
         e = dict(e, h11=n)
-        new = phase_entries(e, found, skip_default)
+        new = phase_entries(e, found, skip_default, orbits)
+        n_orb[len({tuple(ph['orbit']) for ph in found['phases']})] += 1
         entries += new
         n_frst[found["n_frst"]] += 1
         hows[found["how"]] += 1
@@ -222,14 +277,17 @@ def write_phases(n, data_dir, out_dir, cores=1, skip_default=False, only=None, l
     total = sum(k * v for k, v in n_ph.items())
     write_json(d / "phase_classes.json", {
         "schema": SCHEMA, "h11": n, "created": _common.now(),
-        "source": {"classes": str(cfile.name), "skip_default": bool(skip_default)},
+        "source": {"classes": str(cfile.name), "skip_default": bool(skip_default), "orbits": bool(orbits)},
         "n_classes": len(classes) - len(errors), "n_phases": total, "classes": entries})
     lines.append(f"h11 = {n}: {len(classes) - len(errors)} classes, {total} phases, "
-                 f"{len(entries)} entries written{' (default phases left out)' if skip_default else ''}")
+                 f"{len(entries)} entries written{' (default phases left out)' if skip_default else ''}"
+                 f"{' (one phase per orbit)' if orbits else ''}")
     lines.append(f"triangulations from: {dict(hows)}")
     lines.append(f"triangulations looked at per class: {dict(sorted(n_frst.items()))}")
     lines.append(f"phases per class: {dict(sorted(n_ph.items()))}")
     lines.append(f"classes with more than one phase: {sum(v for k, v in n_ph.items() if k > 1)}")
+    lines.append(f"phases up to automorphisms of the points (orbits): {sum(k * v for k, v in n_orb.items())}; "
+                 f"per class: {dict(sorted(n_orb.items()))}")
     if recs:
         lines.append(f"worker-hours if every entry costs what its class's record did: {all_seconds / 3600:.1f} "
                      f"({other_seconds / 3600:.1f} of them for the phases other than the default)")
@@ -370,6 +428,9 @@ def main(argv=None) -> int:
     ap.add_argument("--cores", type=int, default=1)
     ap.add_argument("--skip-default", action="store_true",
                     help="leave out the default triangulation's phase (the class's record is a solve there)")
+    ap.add_argument("--orbits", action="store_true",
+                    help="one phase of each orbit under the automorphisms of the points: phases an "
+                         "automorphism exchanges are one computation with the columns relabelled")
     ap.add_argument("--only", help="a comma list of glsm_id prefixes")
     ap.add_argument("--limit", type=int, help="at most this many classes per h11 (a trial)")
     ap.add_argument("--max-frsts", type=int, default=100000)
@@ -394,6 +455,7 @@ def main(argv=None) -> int:
                 worst = max(worst, compare_phases(n, a.data, a.out, move=not a.no_move))
             else:
                 worst = max(worst, write_phases(n, a.data, a.out, cores=a.cores, skip_default=a.skip_default,
+                                                orbits=a.orbits,
                                                 only=only, limit=a.limit, max_frsts=a.max_frsts,
                                                 frsts=a.frsts))
     except KeyboardInterrupt:

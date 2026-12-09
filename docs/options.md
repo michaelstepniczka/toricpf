@@ -148,7 +148,7 @@ pure-Python stand-in for python-flint, so they compare counts and ratios, not ti
 - Research on the ladder: `ladders.py`, `lattice_support.py` (Conjecture "graver"),
   `graver_compare.py` (the Graver set against 4ti2's).
 - Comparisons: `compare_mathematica.py`, `export_kappa.py`.
-- The phases of a class: `phase_classes.py` (`--data`, `--out`, `--cores`, `--skip-default`, `--only`,
+- The phases of a class: `phase_classes.py` (`--data`, `--out`, `--cores`, `--skip-default`, `--orbits`, `--only`,
   `--limit`, `--max-frsts`, `--compare`, `--no-move`, `--selftest`): every phase (2-face class of
   triangulations) of every class as an entry of kind `"triangulation"` that `generate_pf.py --classes`
   solves with `solve(cy=...)`, and the comparison of those records with the classes'.
