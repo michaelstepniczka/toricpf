@@ -331,6 +331,24 @@ of the phase's basis moved into the class record's chart) and tabulates c3 again
 each phase. A phase the search did not close is counted apart from a different answer. `--out`
 must be a folder of its own; the classes' records (`--data`) are only read.
 
+### Wall data on the phases: `wall_groups.py`
+
+```bash
+python wall_groups.py --selftest                       # with CYTools
+python wall_groups.py 3 5 --out ../phases --cores 8    # after phase_classes.py and the solves
+```
+
+Groups the phases of `phase_classes.json` by Wall data (h21, kappa and c2 up to a change of
+basis) and asks whether c3 is constant on each group. kappa and c2 come from CYTools, in its own
+basis, into `wall_data.jsonl`. Phases with different invariants (gcds, and counts of points of
+kappa(x,x,x), c2.x and det kappa(x,.,.) modulo small primes) are inequivalent; inside a bucket of
+equal invariants a change of basis is searched for with entries up to `--max-radius` (6), and one
+found proves equivalence. The number of buckets and the number of groups bound the number of
+classes of Wall data from below and above; over the favorable polytopes the groups are 29 at
+h11 = 2 and 186 at h11 = 3, the counts of arXiv:2310.06820. With the phases' records it lists
+every group whose proven phases have two values of c3 (exit status 1). `--wall-only` groups
+without records.
+
 ### The class file: `export_classes.py`
 
 ```bash

@@ -5,6 +5,9 @@ Newest first.
 ## 1.1.0 (unreleased)
 
 The phases of each class. Scripts only; the package is that of 1.0.0.
+- `scripts/wall_groups.py`: the phases grouped by Wall data (h21, kappa and c2 up to a change of
+  basis, by invariants and a search for the change of basis), and whether c3 is constant on
+  each group.
 - `scripts/phase_classes.py` and the kind `"triangulation"` of `generate_pf.py --classes`: the
   scan at every phase of every class. The script lists the fine regular star triangulations of
   a class's representative, groups them by their triangles on the 2-faces, and writes one entry
