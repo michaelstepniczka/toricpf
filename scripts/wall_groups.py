@@ -17,11 +17,13 @@ contain.  This script asks whether c3 is constant on the phases with equivalent 
   2. Buckets by invariants of (kappa, c2) under GL(h, Z): h21, the gcd of kappa's entries and of
      c2's, and for the small primes p (p^h <= 20000) the number of x in F_p^h with each value of (kappa(x, x, x),
      c2 . x, det kappa(x, ., .)) mod p.  Different invariants prove inequivalence.
-  3. Inside a bucket, a search for A in GL(h, Z) carrying one (kappa, c2) to the other: the
-     images of the basis vectors among the vectors with entries up to --radius (2, then up to
-     --max-radius, 6) that have the right kappa(v, v, v) and c2 . v, by backtracking.  A map found
-     proves equivalence (it is checked exactly).  A pair with equal invariants and no map found
-     is undecided and reported; so
+  3. Inside a bucket, a search for A in GL(h, Z) carrying one (kappa, c2) to the other, in both
+     directions: the images of the basis vectors among the vectors with entries up to --radius
+     (2, then up to --max-radius, 8) that have the right kappa(v, v, v) and c2 . v, by
+     backtracking (at most --max-nodes steps a try).  Phases of one class in one orbit
+     (phase_classes.py's "orbit": exchanged by an automorphism of the points) are joined without
+     a search.  A map found proves equivalence (it is checked exactly).  A pair with equal
+     invariants and no map found is undecided and reported; so
          number of buckets  <=  number of Wall classes  <=  number of groups by maps found,
      and the count is exact when the two agree.
   4. With the phases' records (OUT/h11_N/records*.jsonl, generate_pf.py --classes): c3 and
@@ -187,22 +189,28 @@ def _det(M):
     return int(d)
 
 
-_BOX = {}
+_BOX = {}                                               # (target, radius) -> box values, the last few
+_BOX_KEEP = 4
 
 
 def _box_values(key, T2, c2, h, radius):
-    """(the box's vectors, kappa2(v, v, v), c2_2 . v) in machine integers, kept for the last target."""
+    """(the box's vectors, kappa2(v, v, v), c2_2 . v) in machine integers, kept for the last few targets."""
     import numpy as np
-    if _BOX.get("key") != (key, radius):
+    k = (key, radius)
+    if k not in _BOX:
         V = np.array(list(itertools.product(range(-radius, radius + 1), repeat=h)), dtype=np.int64)
         T = T2.astype(np.int64)
         cub = np.einsum("nbc,nb,nc->n", np.einsum("na,abc->nbc", V, T), V, V)
-        _BOX.clear()
-        _BOX.update(key=(key, radius), V=V, cub=cub, lin=V @ np.array([int(x) for x in c2], dtype=np.int64))
-    return _BOX["V"], _BOX["cub"], _BOX["lin"]
+        while len(_BOX) >= _BOX_KEEP:
+            del _BOX[next(iter(_BOX))]
+        _BOX[k] = (V, cub, V @ np.array([int(x) for x in c2], dtype=np.int64))
+    return _BOX[k]
 
 
-def find_map(k1, c1, k2, c2, h, radius=2, max_nodes=200000, key=None):
+MAX_NODES = 2_000_000
+
+
+def find_map(k1, c1, k2, c2, h, radius=2, max_nodes=MAX_NODES, key=None):
     """Vectors v_0, ..., v_(h-1) (a matrix of determinant +-1) with kappa2(v_a, v_b, v_c) =
     kappa1(a, b, c) and c2_2 . v_a = c2_1[a]: the change of basis carrying the first Wall data to
     the second.  None if there is none with entries up to `radius` (or the search was cut)."""
@@ -246,20 +254,33 @@ def find_map(k1, c1, k2, c2, h, radius=2, max_nodes=200000, key=None):
     return go(0)
 
 
-def group(items, radius=2, max_radius=6, say=print) -> tuple:
-    """items: [(id, kappa, c2, h, h21)].  ({id: group number}, number of buckets, undecided pairs):
-    groups by maps found inside the buckets of equal invariants."""
+def _maps(x, y, r, max_nodes) -> bool:
+    """Is there a change of basis with entries up to r carrying x's Wall data to y's, or y's to x's?"""
+    return (find_map(x[1], x[2], y[1], y[2], y[3], radius=r, max_nodes=max_nodes, key=y[0]) is not None
+            or find_map(y[1], y[2], x[1], x[2], x[3], radius=r, max_nodes=max_nodes, key=x[0]) is not None)
+
+
+def group(items, radius=2, max_radius=8, max_nodes=MAX_NODES, same=None, say=print) -> tuple:
+    """items: [(id, kappa, c2, h, h21)]; same: {id: key}, items with one key known to be
+    equivalent (phases exchanged by an automorphism of the points), joined without a search.
+    ({id: group number}, number of buckets, undecided pairs): groups by maps found inside the
+    buckets of equal invariants."""
+    same = same or {}
     buckets = {}
     for it in items:
         buckets.setdefault(invariants(it[1], it[2], it[3], it[4]), []).append(it)
     of, undecided, n = {}, [], 0
     for members in buckets.values():
-        reps = []                                           # (group number, item)
+        reps, by_key = [], {}                               # (group number, item); same-key -> group
         for it in members:
+            k = same.get(it[0])
+            if k is not None and k in by_key:
+                of[it[0]] = by_key[k]
+                continue
             found = None
             for r in range(radius, max_radius + 1):          # small maps first, over every group
                 for g, rep in reps:
-                    if find_map(rep[1], rep[2], it[1], it[2], it[3], radius=r, key=it[0]) is not None:
+                    if _maps(rep, it, r, max_nodes):
                         found = g
                         break
                 if found is not None or not reps:
@@ -269,12 +290,15 @@ def group(items, radius=2, max_radius=6, say=print) -> tuple:
                 reps.append((n, it))
                 found, n = n, n + 1
             of[it[0]] = found
+            if k is not None:
+                by_key[k] = found
     return of, len(buckets), undecided
 
 
 # ---------------------------------------------------------------- step 4: c3 on the groups
 
-def analyse(n, out_dir, cores=1, wall_only=False, radius=2, max_radius=6, say=print) -> int:
+def analyse(n, out_dir, cores=1, wall_only=False, radius=2, max_radius=8, max_nodes=MAX_NODES,
+            say=print) -> int:
     d = Path(out_dir) / f"h11_{n}"
     pfile = d / "phase_classes.json"
     if not pfile.exists():
@@ -284,18 +308,20 @@ def analyse(n, out_dir, cores=1, wall_only=False, radius=2, max_radius=6, say=pr
     say(f"h11 = {n}: {len(entries)} phases of {pfile}")
     W, errors = collect(d, entries, cores, say)
     recs = {} if wall_only else last_records(sorted(d.glob("records*.jsonl")))
-    items, info = [], {}
+    items, info, same = [], {}, {}
     for e in entries:
         w = W.get(e["glsm_id"])
         if w is None:
             continue
         items.append((e["glsm_id"], w["kappa"], w["c2"], n, w["h21"]))
+        if e["phase"].get("orbit"):
+            same[e["glsm_id"]] = (e["class_id"], min(e["phase"]["orbit"]))
         r = recs.get(e["glsm_id"]) or {}
         info[e["glsm_id"]] = {"class_id": e["class_id"], "phase": e["phase"]["index"], "h21": w["h21"],
                               "quotient": (e["polytopes"][0].get("lattice_index") or 1) > 1,
                               "status": r.get("status"), "c3": r.get("c3"), "c3_kappa": r.get("c3_kappa")}
     t0 = time.monotonic()
-    of, n_buckets, undecided = group(items, radius, max_radius, say)
+    of, n_buckets, undecided = group(items, radius, max_radius, max_nodes, same, say)
     groups = {}
     for pid, g in of.items():
         groups.setdefault(g, []).append(pid)
@@ -394,7 +420,8 @@ def main(argv=None) -> int:
     ap.add_argument("--cores", type=int, default=1)
     ap.add_argument("--wall-only", action="store_true", help="group the phases without their records")
     ap.add_argument("--radius", type=int, default=2, help="the largest entry of a change of basis, first try")
-    ap.add_argument("--max-radius", type=int, default=6, help="... and the last")
+    ap.add_argument("--max-radius", type=int, default=8, help="... and the last")
+    ap.add_argument("--max-nodes", type=int, default=MAX_NODES, help="backtracking steps of one try")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
     if a.selftest:
@@ -406,7 +433,7 @@ def main(argv=None) -> int:
     try:
         for n in range(a.n, (a.m or a.n) + 1):
             worst = max(worst, analyse(n, a.out, cores=a.cores, wall_only=a.wall_only, radius=a.radius,
-                                       max_radius=a.max_radius))
+                                       max_radius=a.max_radius, max_nodes=a.max_nodes))
     except KeyboardInterrupt:
         print("\ninterrupted; the Wall data collected so far are kept", flush=True)
         return 130

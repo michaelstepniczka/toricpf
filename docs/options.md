@@ -153,7 +153,7 @@ pure-Python stand-in for python-flint, so they compare counts and ratios, not ti
   triangulations) of every class as an entry of kind `"triangulation"` that `generate_pf.py --classes`
   solves with `solve(cy=...)`, and the comparison of those records with the classes'.
 - Wall data on the phases: `wall_groups.py` (`--out`, `--cores`, `--wall-only`, `--radius`,
-  `--max-radius`, `--selftest`): the phases grouped by h21, kappa and c2 up to a change of basis, and c3
+  `--max-radius`, `--max-nodes`, `--selftest`): the phases grouped by h21, kappa and c2 up to a change of basis, and c3
   on the groups.
 - The class file: `export_classes.py` (`--cores`, `--only`, `--rerun`, `--max-triangulations`,
   `--debug`, `--selftest`; `docs/DATA.md`): each class's points, phase, kappa, c2 and chi in its

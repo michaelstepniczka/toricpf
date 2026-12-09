@@ -7,7 +7,10 @@ Newest first.
 The phases of each class. Scripts only; the package is that of 1.0.0.
 - `scripts/wall_groups.py`: the phases grouped by Wall data (h21, kappa and c2 up to a change of
   basis, by invariants and a search for the change of basis), and whether c3 is constant on
-  each group.
+  each group. The search goes both ways, up to entries 8 and 2,000,000 steps a try
+  (`--max-radius`, `--max-nodes`), and joins phases of one orbit without a search: over the
+  favorable polytopes it finds the 29, 186 and 1,186 Wall classes of arXiv:2310.06820 at
+  h11 = 2, 3, 4.
 - `scripts/phase_classes.py` and the kind `"triangulation"` of `generate_pf.py --classes`: the
   scan at every phase of every class. The script lists the fine regular star triangulations of
   a class's representative, groups them by their triangles on the 2-faces, and writes one entry

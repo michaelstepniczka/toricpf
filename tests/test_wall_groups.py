@@ -65,3 +65,22 @@ def test_inequivalent_data_are_not_matched():
     assert wg.find_map(k1, [56, 24], k2, [56, 24], 2, radius=4) is None
     assert wg.invariants(k1, [56, 24], 2, 86) != wg.invariants(k2, [56, 24], 2, 86)
     assert wg.find_map(k1, [56, 24], k1, [56, 24], 2) == [(1, 0), (0, 1)]
+
+
+def test_larger_maps_and_orbit_mates():
+    """The octic's Wall data in a basis changed by A (entries up to 4): not matched with maps of
+    entries up to 3, matched with 4; phases of one orbit are joined without a search."""
+    import itertools
+    k1, c1, h = [[0, 0, 0, 8], [0, 0, 1, 4]], [56, 24], 2
+    A = [[1, 3], [1, 4]]
+    T = wg.tensor(k1, h)
+    k2 = [[a, b, c, int(wg._form(T, A[a], A[b], A[c]))]
+          for a, b, c in itertools.combinations_with_replacement(range(h), 3)]
+    c2 = [sum(A[a][i] * c1[i] for i in range(h)) for a in range(h)]
+    items = [("x", k1, c1, h, 86), ("y", k2, c2, h, 86)]
+    of, nb, und = wg.group(items, radius=2, max_radius=3)
+    assert nb == 1 and of["x"] != of["y"] and und == [("x", "y")]
+    of, nb, und = wg.group(items, radius=2, max_radius=4)
+    assert of["x"] == of["y"] and und == []
+    of, nb, und = wg.group(items, radius=2, max_radius=3, same={"x": ("c", 0), "y": ("c", 0)})
+    assert of["x"] == of["y"] and und == []

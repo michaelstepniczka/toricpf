@@ -342,10 +342,14 @@ Groups the phases of `phase_classes.json` by Wall data (h21, kappa and c2 up to 
 basis) and asks whether c3 is constant on each group. kappa and c2 come from CYTools, in its own
 basis, into `wall_data.jsonl`. Phases with different invariants (gcds, and counts of points of
 kappa(x,x,x), c2.x and det kappa(x,.,.) modulo small primes) are inequivalent; inside a bucket of
-equal invariants a change of basis is searched for with entries up to `--max-radius` (6), and one
-found proves equivalence. The number of buckets and the number of groups bound the number of
-classes of Wall data from below and above; over the favorable polytopes the groups are 29 at
-h11 = 2 and 186 at h11 = 3, the counts of arXiv:2310.06820. With the phases' records it lists
+equal invariants a change of basis is searched for, in both directions, with entries up to
+`--max-radius` (8) and at most `--max-nodes` (2,000,000) backtracking steps a try, and one found
+proves equivalence; phases of one class in one orbit (`phase_classes.py`'s `"orbit"`) are joined
+without a search. The number of buckets and the number of groups bound the number of classes of
+Wall data from below and above; over the favorable polytopes (each polytope's phases, quotients
+included) the groups are 29 at h11 = 2, 186 at h11 = 3 and 1,186 at h11 = 4, the counts of
+arXiv:2310.06820 (27 + 2, 183 + 3, 1,183 + 3 with pi_1 = 0 and != 0). The buckets (27, 166,
+1,077) are not sharp, so the count rests on the maps found. With the phases' records it lists
 every group whose proven phases have two values of c3 (exit status 1). `--wall-only` groups
 without records.
 
