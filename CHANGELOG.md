@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 1.1.0 (unreleased)
+
+The phases of each class. Scripts only; the package is that of 1.0.0.
+- `scripts/phase_classes.py` and the kind `"triangulation"` of `generate_pf.py --classes`: the
+  scan at every phase of every class. The script lists the fine regular star triangulations of
+  a class's representative, groups them by their triangles on the 2-faces, and writes one entry
+  per phase; the scan's worker rebuilds the entry's triangulation and calls `solve(cy=...)`, so
+  the MUM chart sits at that phase's large complex structure point; `--compare` checks each
+  phase's record against its class's (the fingerprint taken in the class record's chart
+  included). `tests/test_phase_classes.py` runs it against the stand-in for CYTools.
+
 ## 1.0.0 (12 Dec 2026)
 
 The first release of this repository. It starts a new history: the code was developed in a

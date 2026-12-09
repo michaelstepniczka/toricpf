@@ -304,6 +304,31 @@ chart, its operators as dictionaries or readable strings, the fundamental period
 coefficients from the chart, and an exact check that each operator annihilates the period
 through a total degree. `../docs/DATA.md` has the conventions.
 
+### The phases of a class: `phase_classes.py`
+
+```bash
+python phase_classes.py --selftest                                         # with CYTools
+python phase_classes.py 3 5 --data ../outputs --out ../phases --cores 8    # 1. the phases
+python generate_pf.py 5 --classes ../phases/h11_5/phase_classes.json --out ../phases --cores 8   # 2.
+python phase_classes.py 3 5 --data ../outputs --out ../phases --compare    # 3. against the records
+```
+
+A scan solves each class at one phase: `solve(points=...)` takes CYTools' default triangulation
+and builds the MUM chart from its Mori cone cap. The ideal over C(z) does not depend on the
+phase, and this is the test of it with the scan's own code. Step 1 lists every fine regular star
+triangulation of each class's representative (TOPCOM), groups them by their triangles on the
+2-faces (the phases), and writes one entry per phase, of kind `"triangulation"`, into
+`phase_classes.json`; the default triangulation's phase is phase 0, and `--skip-default` leaves
+it out. A phase's id is its class's `glsm_id` followed by three hexadecimal digits. Step 2 is
+the scan itself on those entries: the worker rebuilds the entry's triangulation and calls
+`solve(cy=...)`, so the chart is a MUM chart at that phase's large complex structure point and
+everything else (options, ladder, certificates, records, `--retry`) is as for a class; the
+record carries `class_id` and `phase`. Step 3 compares each phase's record with its class's
+(`compare_ledgers.py`'s comparison: status, route, filled, dims, c3, orders, and the fingerprint
+of the phase's basis moved into the class record's chart) and tabulates c3 against c3(kappa) of
+each phase. A phase the search did not close is counted apart from a different answer. `--out`
+must be a folder of its own; the classes' records (`--data`) are only read.
+
 ### The class file: `export_classes.py`
 
 ```bash

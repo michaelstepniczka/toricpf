@@ -463,6 +463,36 @@ def _progress_log(path):
 _TASKS_DONE = [0]          # the classes this worker process has solved (peak_rss below)
 
 
+def _phase_cy(task: dict):
+    """The CYTools Calabi-Yau of a 'triangulation' task: the polytope `vertices` with the fine
+    regular star triangulation `simplices`, given as positions in the polytope's points not
+    interior to facets (CYTools' order, the origin first; `points` repeats them, and a CYTools
+    that orders them otherwise is an error, not a guess).  solve(cy=...) then builds its MUM
+    chart from that triangulation's Mori cone cap, i.e. at that phase's large complex structure
+    point, exactly as solve(points=...) does from CYTools' default triangulation."""
+    from cytools import Polytope
+    p = Polytope([[int(x) for x in v] for v in task["vertices"]])
+    pts = [tuple(int(round(float(x))) for x in q) for q in p.points_not_interior_to_facets()]
+    if task.get("points") is not None and [tuple(int(x) for x in q) for q in task["points"]] != pts:
+        raise ValueError("the polytope's points are not in the order the task's simplices refer to")
+    labels = getattr(p, "labels_not_facet", None)
+    labels = labels() if callable(labels) else labels
+    labels = [int(v) for v in labels] if labels is not None and len(labels) == len(pts) else list(range(len(pts)))
+    want = sorted(sorted(int(j) for j in s) for s in task["simplices"])
+    t = p.triangulate(simplices=[[labels[j] for j in s] for s in want])
+    where = {q: j for j, q in enumerate(pts)}
+    tp = [where[tuple(int(round(float(x))) for x in q)] for q in t.points()]
+    try:
+        S = t.simplices(as_indices=True)
+    except TypeError:                                       # a CYTools without as_indices=
+        pos = {v: i for i, v in enumerate(labels)}
+        S = [[pos[int(v)] for v in s] for s in t.simplices()]
+        tp = list(range(len(pts)))
+    if sorted(sorted(tp[int(v)] for v in s) for s in S) != want:
+        raise ValueError("CYTools did not return the triangulation the task names")
+    return t.cy() if hasattr(t, "cy") else t.get_cy()
+
+
 def _solve(task: dict, opts: dict, mods) -> dict:
     _, pfp, _ = mods
     rec = {"status": "error", "started": now()}
@@ -506,6 +536,8 @@ def _solve(task: dict, opts: dict, mods) -> dict:
                 kw["checkpoint"] = _checkpoint_writer(ckpath)
             if task["kind"] == "points":
                 I = pfp.solve(points=task["vertices"], **kw)
+            elif task["kind"] == "triangulation":           # one phase of a class (phase_classes.py)
+                I = pfp.solve(cy=_phase_cy(task), **kw)
             elif task["kind"] == "charges":
                 I = pfp.solve(charges=task["charges"], mori_rays=task["mori_rays"],
                               negative=tuple(task.get("negative") or (0,)), **kw)
@@ -636,17 +668,24 @@ def _task(entry: dict) -> dict:
     if entry.get("kind", "points") == "points":
         rep = next(p for p in entry["polytopes"] if p["index"] == entry["representative"])
         return {"kind": "points", "vertices": rep["vertices"], "glsm_id": entry["glsm_id"]}
+    if entry["kind"] == "triangulation":                    # a phase: phase_classes.py
+        rep = next(p for p in entry["polytopes"] if p["index"] == entry["representative"])
+        return {"kind": "triangulation", "vertices": rep["vertices"], "glsm_id": entry["glsm_id"],
+                "points": entry["phase"].get("points"), "simplices": entry["phase"]["simplices"]}
     return {k: entry[k] for k in ("kind", "charges", "mori_rays", "negative", "glsm_id")
             if k in entry}
 
 
 def _base(entry: dict, n: int) -> dict:
-    return {"id": f"h11={n}/{entry['glsm_id']}", "h11": n, "glsm_id": entry["glsm_id"],
-            "glsm": entry.get("glsm"), "kind": entry.get("kind", "points"),
-            "representative": entry.get("representative"),
-            "polytopes": [{"index": p["index"], "vertices": p["vertices"],
-                           "lattice_index": p.get("lattice_index"), "h21": p.get("h21")}
-                          for p in entry.get("polytopes", ())]}
+    out = {"id": f"h11={n}/{entry['glsm_id']}", "h11": n, "glsm_id": entry["glsm_id"],
+           "glsm": entry.get("glsm"), "kind": entry.get("kind", "points"),
+           "representative": entry.get("representative"),
+           "polytopes": [{"index": p["index"], "vertices": p["vertices"],
+                          "lattice_index": p.get("lattice_index"), "h21": p.get("h21")}
+                         for p in entry.get("polytopes", ())]}
+    if entry.get("kind") == "triangulation":                # which class, and which of its phases
+        out["class_id"], out["phase"] = entry["class_id"], entry["phase"]
+    return out
 
 
 def _say(line: str):
@@ -880,7 +919,8 @@ def main():
     ap.add_argument("--max-tasks", type=int, default=100, help="classes per worker before it "
                     "is replaced (bounds memory)")
     ap.add_argument("--classes", help="a glsm_classes.json to use instead (e.g. complete "
-                    "intersections given by 'kind': 'charges')")
+                    "intersections given by 'kind': 'charges', or the phases of the classes, "
+                    "'kind': 'triangulation', which phase_classes.py writes)")
     ap.add_argument("--method", choices=("multimodular", "modular"), default="multimodular")
     ap.add_argument("--rows", choices=("identity", "series"), default="identity")
     ap.add_argument("--geometry", choices=("auto", "fm", "normaliz", "both"), default="fm",
