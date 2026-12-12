@@ -4,7 +4,11 @@ Newest first.
 
 ## 1.1.0 (unreleased)
 
-The phases of each class. Scripts only; the package is that of 1.0.0.
+The phases of each class, and the software's DOI. Scripts and text only; the package is that of
+1.0.0.
+- The DOI of toricpf 1.0.0 on Zenodo, 10.5281/zenodo.25130392 (archived from the GitHub release
+  v1.0.0), in `CITATION.cff` and the README's "Citing", with 10.5281/zenodo.25130391 for all
+  versions.
 - `scripts/wall_groups.py`: the phases grouped by Wall data (h21, kappa and c2 up to a change of
   basis, by invariants and a search for the change of basis), and whether c3 is constant on
   each group. The search goes both ways, up to entries 8 and 2,000,000 steps a try

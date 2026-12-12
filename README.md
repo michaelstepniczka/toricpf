@@ -262,8 +262,11 @@ is tagged `v1.0.0`, and installs between tags report e.g. `1.0.1.dev4+g1a2b3c4`,
 
 ## Citing
 
-`CITATION.cff` gives the citation of the software (GitHub's "Cite this repository"). The data
-are cited separately: Michael Stepniczka and Sören Kotlewski, *toricpf 1.0.0 data*,
+The software: Michael Stepniczka and Sören Kotlewski, *toricpf*, version 1.0.0,
+[doi:10.5281/zenodo.25130392](https://doi.org/10.5281/zenodo.25130392) (`CITATION.cff`, GitHub's
+"Cite this repository"); [doi:10.5281/zenodo.25130391](https://doi.org/10.5281/zenodo.25130391)
+stands for all versions and resolves to the latest. The data are cited separately: Michael
+Stepniczka and Sören Kotlewski, *toricpf 1.0.0 data*,
 [doi:10.5281/zenodo.24211100](https://doi.org/10.5281/zenodo.24211100).
 
 ## License

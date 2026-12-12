@@ -14,7 +14,15 @@ authors:
     given-names: Sören
     orcid: "https://orcid.org/0009-0000-8144-2852"
 version: "1.0.0"
+doi: "10.5281/zenodo.25130392"
 date-released: "2026-12-12"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25130392"
+    description: "toricpf 1.0.0, archived on Zenodo from the GitHub release v1.0.0"
+  - type: doi
+    value: "10.5281/zenodo.25130391"
+    description: "All versions of toricpf on Zenodo (resolves to the latest)"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/michaelstepniczka/toricpf"
 keywords:
