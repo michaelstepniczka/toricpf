@@ -2,7 +2,7 @@
 
 Newest first.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (12 Dec 2026)
 
 The first release of this repository. It starts a new history: the code was developed in a
 private repository through revisions 2 to 3.11.80 (21 Oct to 10 Nov 2026), and the revision
@@ -47,11 +47,19 @@ What it contains:
   and numpy. CI tests the pip and uv routes on every push.
 - The results: the Picard-Fuchs ideals of the favorable Kreuzer-Skarke polytopes with
   h11 <= 5, one per GLSM class, all 6,357 classes proven and every proven record proven again
-  from the record alone (the tables in the README).
+  from the record alone (the tables in the README). The data, with the results of the h11 = 6
+  scan, are on Zenodo: doi:10.5281/zenodo.24211100.
 
-Since 1.0.0rc3 (draft): the results read without the package, the class file with each
-polytope's integral data, the final h11 = 1-5 results, a fix in `toricpf.examples`, and the
-text brought up to date with the code.
+Since 1.0.0rc3: the results read without the package, the class file with each polytope's
+integral data, the final h11 = 1-5 results, a fix in `toricpf.examples`, the text brought up
+to date with the code, and the data on Zenodo with the citation metadata.
+- The data on Zenodo, doi:10.5281/zenodo.24211100 (CC BY 4.0): one archive for each h11 from 1
+  to 6, with the ledgers, the re-proofs of `verify_records.py`, the tables and the class file;
+  h11 = 6 holds the results of the scan made before the release, on pre-release versions. The
+  README says so under Results, in place of the tarball on the GitHub release it had planned.
+- `CITATION.cff` (GitHub's "Cite this repository": the software, with both authors' ORCIDs),
+  the authors in `pyproject.toml`, and a section of the README on citing the software and the
+  data.
 - `scripts/export_classes.py` writes the class file `classes.jsonl` (schema
   "toricpf-classes/1"): one line per GLSM class, with its polytopes (h21 from CYTools), the
   operators of its current record, and, at the MUM point of those operators, the points behind

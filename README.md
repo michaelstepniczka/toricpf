@@ -11,11 +11,10 @@ I = toricpf.solve(points=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,1,2],[-2,-2,-3,-2]]
 I.setup["cz"]["basis"]      # the proven generating set over C(z); also I.cz_minimal()
 ```
 
-This is release 1.0.0 (November 2026): the code, and the Picard–Fuchs ideals of the
+This is release 1.0.0 (December 2026): the code, and the Picard–Fuchs ideals of the
 favorable Kreuzer–Skarke polytopes with h¹¹ ≤ 5, one per GLSM class, all 6,357 classes proven
 ([Results](#results)): 6,311 by the default run, 34 with other options, and 12 with operators
 found by a tool outside this package.
-<!-- 1.0.0: before the tag, where the data are published (under Results) -->
 
 `solve` builds a chart in which z = 0 is a MUM point, seeds the GKZ box operators, and widens
 the ansatz order by order towards the dimensions Theorem "cz" predicts (C(h,2) operators of
@@ -155,15 +154,19 @@ the record alone. The second table is the default run by itself: the same option
 class, with one time limit (and a longer one for classes retried after a timeout, in the
 column "longer limit"), so its counts and times describe the defaults.
 
-The ledgers (one JSON record per class: the class, its polytopes, the chart, the proven basis
-with exact coefficients, the route of the proof, timings, the code version) and the tables made
-from them (`glsms`, `polytopes`, `operators` as Parquet, and a text view) are attached to the
-GitHub release as `toricpf-results-h11-1-5.tar.gz`; `docs/outputs.md` describes them and
-`scripts/pf_outputs.py` loads them (`load(5)`). `docs/DATA.md` says how to read a record's
-chart, period and operators, and `scripts/read_pf.py` does it with the standard library alone,
-checking every operator against the period. A class the ladder leaves open is recorded as
-such: its record says exactly what it lacks (the operators found, and which orders are short),
-and a proven one carries its proof.
+The data are on Zenodo, [doi:10.5281/zenodo.24211100](https://doi.org/10.5281/zenodo.24211100)
+(CC BY 4.0), in one archive for each h¹¹ from 1 to 6: the ledgers (one JSON record per class:
+the class, its polytopes, the chart, the proven basis with exact coefficients, the route of the
+proof, timings, the code version), the re-proofs of `scripts/verify_records.py`, the tables made
+from the ledgers (`glsms`, `polytopes`, `operators`, and a text view) and the class file (each
+class's points, phase, κ, c₂ and χ). h¹¹ = 6 holds the results of the scan made before this
+release, on pre-release versions of toricpf; it is not part of the tables above.
+`docs/outputs.md` describes the files, and `scripts/pf_outputs.py` loads the tables
+(`load(5, out_dir=...)`, the folder the archives were unpacked into). `docs/DATA.md` says how to
+read a record's chart, period and operators, and `scripts/read_pf.py` does it with the standard
+library alone, checking every operator against the period. A class the ladder leaves open is
+recorded as such: its record says exactly what it lacks (the operators found, and which orders
+are short), and a proven one carries its proof.
 
 ## Scans
 
@@ -256,6 +259,12 @@ There is one version, `toricpf.__version__`, taken from the git tags by hatch-vc
 is tagged `v1.0.0`, and installs between tags report e.g. `1.0.1.dev4+g1a2b3c4`, the commit.
 `solve()` prints it. An editable install fixes the version when it is installed; reinstall
 (`pip install -e .`) after tagging to refresh it.
+
+## Citing
+
+`CITATION.cff` gives the citation of the software (GitHub's "Cite this repository"). The data
+are cited separately: Michael Stepniczka and Sören Kotlewski, *toricpf 1.0.0 data*,
+[doi:10.5281/zenodo.24211100](https://doi.org/10.5281/zenodo.24211100).
 
 ## License
 

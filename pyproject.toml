@@ -10,7 +10,7 @@ readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"            # int.bit_count(); python-flint wheels: 0.8 for 3.11-3.14, 0.9 also 3.10
-# authors = [{ name = "...", email = "..." }]
+authors = [{ name = "Michael Stepniczka" }, { name = "Sören Kotlewski" }]
 keywords = ["Calabi-Yau", "Picard-Fuchs", "mirror symmetry", "GKZ", "D-modules", "toric geometry"]
 classifiers = [
   "Development Status :: 3 - Alpha",

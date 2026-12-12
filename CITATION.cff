@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. The data it produced are cited separately (README, Citing)."
+type: software
+title: toricpf
+abstract: >-
+  Picard-Fuchs ideals of toric hypersurface Calabi-Yau threefolds about a point of maximal
+  unipotent monodromy, reconstructed from the power series of the fundamental period, with a
+  proof that what was found is the whole ideal over C(z).
+authors:
+  - family-names: Stepniczka
+    given-names: Michael
+    orcid: "https://orcid.org/0000-0002-3838-6653"
+  - family-names: Kotlewski
+    given-names: Sören
+    orcid: "https://orcid.org/0009-0000-8144-2852"
+version: "1.0.0"
+date-released: "2026-12-12"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/michaelstepniczka/toricpf"
+keywords:
+  - Calabi-Yau
+  - Picard-Fuchs
+  - mirror symmetry
+  - GKZ
+  - D-modules
+  - toric geometry
